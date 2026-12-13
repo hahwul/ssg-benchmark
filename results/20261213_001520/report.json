@@ -1,0 +1,65 @@
+[0;34m[REPORT][0m Processing results from: results/20261213_001520
+[0;34m[REPORT][0m Multiple scenarios in results; json report covers scenario 'blog' only.
+[0;34m[REPORT][0m Use -f markdown for all scenarios.
+{
+  "generated": "2026-12-13T00:30:08+00:00",
+  "results_id": "20261213_001520",
+  "benchmarks": [
+    {
+      "ssg": "eleventy",
+      "results": [
+        {"page_count": 10, "avg_time_ms": 425.0, "min_time_ms": 419, "max_time_ms": 429, "std_dev": 5.3, "avg_memory_kb": 59117},
+        {"page_count": 100, "avg_time_ms": 585.3, "min_time_ms": 579, "max_time_ms": 594, "std_dev": 7.8, "avg_memory_kb": 88471},
+        {"page_count": 1000, "avg_time_ms": 1848.3, "min_time_ms": 1827, "max_time_ms": 1866, "std_dev": 19.8, "avg_memory_kb": 184777}
+      ]
+    },
+    {
+      "ssg": "hexo",
+      "results": [
+        {"page_count": 10, "avg_time_ms": 529.0, "min_time_ms": 524, "max_time_ms": 535, "std_dev": 5.6, "avg_memory_kb": 64159},
+        {"page_count": 100, "avg_time_ms": 774.7, "min_time_ms": 757, "max_time_ms": 809, "std_dev": 29.7, "avg_memory_kb": 107037},
+        {"page_count": 1000, "avg_time_ms": 2381.0, "min_time_ms": 2363, "max_time_ms": 2407, "std_dev": 23.1, "avg_memory_kb": 383333}
+      ]
+    },
+    {
+      "ssg": "hugo",
+      "results": [
+        {"page_count": 10, "avg_time_ms": 82.0, "min_time_ms": 79, "max_time_ms": 87, "std_dev": 4.4, "avg_memory_kb": 30019},
+        {"page_count": 100, "avg_time_ms": 254.0, "min_time_ms": 241, "max_time_ms": 269, "std_dev": 14.1, "avg_memory_kb": 47405},
+        {"page_count": 1000, "avg_time_ms": 2031.3, "min_time_ms": 1936, "max_time_ms": 2184, "std_dev": 133.6, "avg_memory_kb": 178673}
+      ]
+    },
+    {
+      "ssg": "hwaro",
+      "results": [
+        {"page_count": 10, "avg_time_ms": 40.3, "min_time_ms": 38, "max_time_ms": 42, "std_dev": 2.1, "avg_memory_kb": 17069},
+        {"page_count": 100, "avg_time_ms": 77.3, "min_time_ms": 75, "max_time_ms": 79, "std_dev": 2.1, "avg_memory_kb": 31727},
+        {"page_count": 1000, "avg_time_ms": 400.3, "min_time_ms": 391, "max_time_ms": 409, "std_dev": 9.0, "avg_memory_kb": 142496}
+      ]
+    },
+    {
+      "ssg": "jekyll",
+      "results": [
+        {"page_count": 10, "avg_time_ms": 527.3, "min_time_ms": 522, "max_time_ms": 530, "std_dev": 4.6, "avg_memory_kb": 40537},
+        {"page_count": 100, "avg_time_ms": 607.0, "min_time_ms": 598, "max_time_ms": 615, "std_dev": 8.5, "avg_memory_kb": 45912},
+        {"page_count": 1000, "avg_time_ms": 1381.3, "min_time_ms": 1348, "max_time_ms": 1410, "std_dev": 31.3, "avg_memory_kb": 86480}
+      ]
+    },
+    {
+      "ssg": "pelican",
+      "results": [
+        {"page_count": 10, "avg_time_ms": 380.3, "min_time_ms": 371, "max_time_ms": 395, "std_dev": 12.9, "avg_memory_kb": 33439},
+        {"page_count": 100, "avg_time_ms": 854.7, "min_time_ms": 845, "max_time_ms": 862, "std_dev": 8.7, "avg_memory_kb": 35961},
+        {"page_count": 1000, "avg_time_ms": 5405.7, "min_time_ms": 5367, "max_time_ms": 5452, "std_dev": 43.0, "avg_memory_kb": 58808}
+      ]
+    },
+    {
+      "ssg": "zola",
+      "results": [
+        {"page_count": 10, "avg_time_ms": 208.3, "min_time_ms": 193, "max_time_ms": 225, "std_dev": 16.0, "avg_memory_kb": 68787},
+        {"page_count": 100, "avg_time_ms": 297.0, "min_time_ms": 273, "max_time_ms": 335, "std_dev": 33.3, "avg_memory_kb": 73428},
+        {"page_count": 1000, "avg_time_ms": 1296.0, "min_time_ms": 1275, "max_time_ms": 1310, "std_dev": 18.5, "avg_memory_kb": 124643}
+      ]
+    }
+  ]
+}
