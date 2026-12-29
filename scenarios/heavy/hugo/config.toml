@@ -3,7 +3,7 @@
 # (recent posts + tag cloud), breadcrumbs, prev/next post navigation.
 
 baseURL = "http://example.com/"
-languageCode = "en-us"
+locale = "en-us"
 title = "SSG Benchmark Site"
 
 buildDrafts = false

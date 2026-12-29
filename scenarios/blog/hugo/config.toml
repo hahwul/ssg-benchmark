@@ -3,7 +3,7 @@
 # (Chroma) on fenced code blocks.
 
 baseURL = "http://example.com/"
-languageCode = "en-us"
+locale = "en-us"
 title = "SSG Benchmark Site"
 
 buildDrafts = false

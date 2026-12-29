@@ -6,7 +6,7 @@ LABEL description="Gatsby SSG Benchmark Environment"
 
 # Keep in sync with docker/versions.env. The gatsby runtime itself is pinned
 # exactly in sites/gatsby/package.json.
-ARG GATSBY_CLI_VERSION=5.16.0
+ARG GATSBY_CLI_VERSION=5.16.1
 
 # Install dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
