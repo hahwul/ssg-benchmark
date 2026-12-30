@@ -43,7 +43,8 @@ NC='\033[0m'
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-RESULTS_DIR="${PROJECT_DIR}/results"
+# Compatibility checks keep their one-build samples outside the public archive.
+RESULTS_DIR="${PREFLIGHT_RESULTS_DIR:-${PROJECT_DIR}/results}"
 SITES_DIR="${PROJECT_DIR}/sites"
 SCENARIOS_DIR="${PROJECT_DIR}/scenarios"
 DOCKER_DIR="${PROJECT_DIR}/docker"
@@ -434,6 +435,11 @@ build_docker_images() {
                 log_success "Built image: ssg-benchmark-${ssg}"
                 DOCKER_IMAGES_AVAILABLE="${DOCKER_IMAGES_AVAILABLE} ${ssg}"
             else
+                if [ -n "${PREFLIGHT_RESULTS_DIR:-}" ]; then
+                    log_error "Image build failed for ${ssg}"
+                    tail -40 "${BENCHMARK_RESULTS_DIR}/docker_build_${ssg}.log"
+                    exit 1
+                fi
                 log_warn "Failed to build image for ${ssg}, will try local binary..."
                 log_warn "  see ${BENCHMARK_RESULTS_DIR}/docker_build_${ssg}.log"
             fi
@@ -903,7 +909,16 @@ prepare_dependencies() {
             docker run --rm -v "${site_dir}:/site:rw" "ssg-benchmark-${ssg}" \
                 sh -c "cd /site && npm install --no-audit --no-fund" \
                 > "${BENCHMARK_RESULTS_DIR}/${label}_npm.log" 2>&1 \
-                || log_warn "    npm install reported errors — see ${label}_npm.log"
+                || {
+                    log_warn "    npm install reported errors — see ${label}_npm.log"
+                    if [ -n "${PREFLIGHT_RESULTS_DIR:-}" ]; then exit 1; fi
+                }
+            if [ -n "${PREFLIGHT_RESULTS_DIR:-}" ] && [ "$ssg" = hexo ]; then
+                # The image probe sees only hexo-cli. Check the site-local runtime too.
+                python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' \
+                    "${site_dir}/node_modules/hexo/package.json" \
+                    > "${BENCHMARK_RESULTS_DIR}/${label}_runtime.txt" || exit 1
+            fi
             ;;
         jekyll)
             [ -f "${site_dir}/Gemfile" ] || return 0
@@ -914,7 +929,10 @@ prepare_dependencies() {
             docker run --rm -v "${site_dir}:/site:rw" "ssg-benchmark-jekyll" \
                 sh -c "cd /site && bundle lock --local || bundle lock" \
                 > "${BENCHMARK_RESULTS_DIR}/${label}_bundle.log" 2>&1 \
-                || log_warn "    bundle lock reported errors — see ${label}_bundle.log"
+                || {
+                    log_warn "    bundle lock reported errors — see ${label}_bundle.log"
+                    if [ -n "${PREFLIGHT_RESULTS_DIR:-}" ]; then exit 1; fi
+                }
             ;;
     esac
 }

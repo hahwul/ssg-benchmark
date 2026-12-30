@@ -1,0 +1,108 @@
+name: Validate a pinned SSG release
+
+on:
+  workflow_call:
+    inputs:
+      package:
+        required: true
+        type: string
+      current:
+        required: true
+        type: string
+      target:
+        required: true
+        type: string
+
+permissions: {}
+
+env:
+  PACKAGE: ${{ inputs.package }}
+  TARGET: ${{ inputs.target }}
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+  CONTEXT: SSG compatibility
+
+jobs:
+  propose:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    permissions:
+      contents: write
+      pull-requests: write
+      statuses: write
+    outputs:
+      sha: ${{ steps.pr.outputs.sha }}
+      number: ${{ steps.pr.outputs.number }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CURRENT: ${{ inputs.current }}
+        run: |
+          set -euo pipefail
+          python3 scripts/ssg_updates.py "$PACKAGE" "$TARGET"
+          branch="bot/ssg-$PACKAGE-$TARGET"
+          # Respect closed updates and never overwrite a reviewer's branch.
+          existing=$(gh pr list --head "$branch" --base main --state all --json url --jq '.[0].url // empty')
+          if [[ -n "$existing" ]]; then
+            echo "Already proposed: $existing"
+            exit 0
+          fi
+          title="chore(deps): update $PACKAGE from $CURRENT to $TARGET"
+          git switch -c "$branch"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -am "$title"
+          sha=$(git rev-parse HEAD)
+          git push --force-with-lease="refs/heads/$branch:" origin "HEAD:refs/heads/$branch"
+          gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$sha" -f state=pending \
+            -f context="$CONTEXT" -f target_url="$RUN_URL" -f description="Testing pinned and proposed versions"
+          url=$(gh pr create --head "$branch" --base main --title "$title" --body \
+            "Checks all nine workload and size combinations against the current pin. Only the tested commit is eligible for automatic merge. [View validation]($RUN_URL)")
+          echo "$url"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "number=${url##*/}" >> "$GITHUB_OUTPUT"
+
+  validate:
+    needs: propose
+    if: needs.propose.outputs.sha != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compare the pinned and proposed Docker builds
+        env:
+          CANDIDATE_SHA: ${{ needs.propose.outputs.sha }}
+        run: python3 scripts/check_ssg_update.py "$PACKAGE" "$TARGET"
+
+  finish:
+    needs: [propose, validate]
+    if: always() && needs.propose.outputs.sha != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      statuses: write
+    steps:
+      - name: Report compatibility and merge only the tested revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ needs.propose.outputs.sha }}
+          PR: ${{ needs.propose.outputs.number }}
+          RESULT: ${{ needs.validate.result }}
+        run: |
+          set -euo pipefail
+          state=failure
+          if [[ "$RESULT" == success ]]; then state=success; fi
+          gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state="$state" \
+            -f context="$CONTEXT" -f target_url="$RUN_URL" -f description="Compatibility validation: $RESULT"
+          [[ "$state" == success ]] || exit 0
+          gh pr view "$PR" --json baseRefName,headRefOid,state,isDraft | jq -e --arg sha "$SHA" \
+            '.baseRefName == "main" and .headRefOid == $sha and .state == "OPEN" and (.isDraft | not)'
+          gh pr merge "$PR" --squash --auto --match-head-commit "$SHA"

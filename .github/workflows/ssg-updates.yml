@@ -1,0 +1,88 @@
+name: SSG release updates
+
+on:
+  schedule:
+    - cron: '23 3 * * 3' # Wednesday UTC, away from Sunday's full benchmark
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/ssg-*.yml'
+      - 'scripts/ssg_updates.py'
+      - 'scripts/check_ssg_update.py'
+      - 'scripts/test_ssg_updates.py'
+      - 'scripts/benchmark.sh'
+      - 'scripts/verify-output.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ssg-updates-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s scripts -p test_ssg_updates.py -v
+
+  smoke:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: [hugo, hexo]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: python3 scripts/check_ssg_update.py "${{ matrix.tool }}"
+
+  discover:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      updates: ${{ steps.plan.outputs.updates }}
+      failed: ${{ steps.plan.outputs.failed }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ssg_updates.py
+
+  registry-errors:
+    needs: discover
+    if: needs.discover.outputs.failed != ''
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "::error::Could not check $FAILED"
+          exit 1
+        env:
+          FAILED: ${{ needs.discover.outputs.failed }}
+
+  update:
+    needs: discover
+    if: needs.discover.outputs.updates != '[]'
+    permissions:
+      contents: write
+      pull-requests: write
+      statuses: write
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ${{ fromJSON(needs.discover.outputs.updates) }}
+    uses: ./.github/workflows/ssg-candidate.yml
+    with:
+      package: ${{ matrix.release.package }}
+      current: ${{ matrix.release.current }}
+      target: ${{ matrix.release.target }}
