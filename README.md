@@ -216,6 +216,32 @@ docker-compose --profile benchmark up benchmark-runner
 SSG versions are **not** configured here — they are pinned in
 [`docker/versions.env`](docker/versions.env) and passed to every image build.
 
+### Automatic SSG release updates
+
+**SSG release updates** checks stable releases every Wednesday at 03:23 UTC.
+You can also run it from Actions on `main`. It tracks Hugo, Zola, Hwaro,
+Jekyll, Eleventy, Pelican and Hexo. Hexo's CLI and site runtime have separate
+pins. Base images, plugins and the optional `hwaro-main` comparison stay
+outside this workflow.
+
+Each higher stable version gets a separate PR. The updater synchronizes Docker
+defaults and the matching site manifests. A read-only job builds both pins
+on one runner across Minimal, Blog and Heavy at 10, 100 and 1,000 pages.
+These are compatibility checks, with one build per combination and no warmup.
+Their temporary results never appear on the dashboard.
+
+A missing result, wrong installed version, build failure, incomplete output,
+large HTML count change or newly failing feature check blocks automatic merge.
+Existing feature warnings are compared by name within each workload and size.
+Only the tested PR commit can merge automatically. A failed PR remains open
+with a link to the run. For transient failures, rerun the failed jobs on the
+original run. Closing a PR skips that version in future scans.
+
+The regular Sunday benchmark uses the merged pins and publishes results after
+a successful run. To inspect updates locally without editing files, run
+`python3 scripts/ssg_updates.py`. Run the offline tests with
+`python3 -m unittest discover -s scripts -p test_ssg_updates.py`.
+
 ### Tracking hwaro's own changes
 
 The cross-SSG comparison pins hwaro to a release, like everything else — the

@@ -73,3 +73,4 @@ ehthumbs.db
 !sites/hwaro/content/posts/_index.md
 !sites/hwaro/content/_index.md
 web/public/
+scripts/__pycache__/
