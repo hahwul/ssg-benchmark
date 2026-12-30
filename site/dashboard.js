@@ -1,556 +1,551 @@
-const SSG_META = {
-  hugo:     { color: '#FF4088', lang: 'Go',      desc: 'The world\'s fastest framework for building websites' },
-  zola:     { color: '#2B7489', lang: 'Rust',    desc: 'A fast static site generator in a single binary' },
-  jekyll:   { color: '#CC0000', lang: 'Ruby',    desc: 'Transform your plain text into static websites and blogs' },
-  hwaro:    { color: '#E0E0E0', lang: 'Crystal', desc: 'A lightweight static site generator' },
-  eleventy: { color: '#FFD700', lang: 'Node.js', desc: 'A simpler static site generator' },
-  pelican:  { color: '#328484', lang: 'Python',  desc: 'A static site generator powered by Python' },
-  hexo:       { color: '#0E83CD', lang: 'Node.js', desc: 'A fast, simple & powerful blog framework' },
-  gatsby:     { color: '#663399', lang: 'Node.js', desc: 'A React-based open source framework for creating websites' },
-  astro:      { color: '#FF5D01', lang: 'Node.js', desc: 'The web framework for content-driven websites' },
-  blades:     { color: '#E44D26', lang: 'Rust',    desc: 'A blazing fast dead simple static site generator' },
-  docusaurus: { color: '#2E8555', lang: 'Node.js', desc: 'Build optimized websites quickly with React' }
-};
-
-const SCENARIO_LABELS = {
-  minimal: 'Minimal',
-  blog: 'Blog',
-  heavy: 'Heavy',
-  legacy: 'Legacy (v1)'
-};
-
-const SCENARIO_NOTES = {
-  minimal: 'Pure markdown → HTML pipeline. No taxonomies, pagination, feeds or highlighting.',
-  blog: 'Realistic blog workload: tag pages, pagination (10/page), feed. Output parity checked.',
-  heavy: 'Blog workload plus fenced code blocks with build-time syntax highlighting.',
-  legacy: 'Old methodology (v1): timing includes Docker container overhead and workloads were NOT parity-aligned across SSGs. Not comparable with v2 scenarios.'
-};
-
-// Per-scenario accent colors: minimal keeps the site lime, blog cools down,
-// heavy runs hot. Used by the triptych, the scenario toggle and chart glow.
-const SCENARIO_ACCENTS = {
-  minimal: '#cdf655',
-  blog: '#6fd6ff',
-  heavy: '#ffb454',
-  legacy: '#969c8f'
-};
-
-const SCENARIO_TAGLINES = {
-  minimal: 'markdown → HTML',
-  blog: 'tags · pagination · feed',
-  heavy: '+ syntax highlighting',
-  legacy: 'old methodology'
-};
-
-const THEME = {
-  text: '#edefe6',
-  muted: '#969c8f',
-  dim: '#686e61',
-  grid: 'rgba(255,255,255,0.05)',
-  panelBg: '#12140e',
-  fontUI: "'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-  fontMono: "'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace"
-};
-
-let DATA = null;
-let selectedScenario = null;
-let selectedPageCount = null;
-let trendChart = null;
-let scalingChart = null;
-let barCharts = [];
-let tableBound = false;
-let tableSortCol = 'run';
-let tableSortAsc = false;
-
-function applyChartTheme() {
-  if (!window.Chart) return;
-  Chart.defaults.font.family = THEME.fontUI;
-  Chart.defaults.font.size = 12;
-  Chart.defaults.color = THEME.muted;
-  Chart.defaults.plugins.legend.labels.usePointStyle = true;
-  Chart.defaults.plugins.legend.labels.pointStyle = 'circle';
-  Chart.defaults.plugins.legend.labels.boxWidth = 6;
-  Chart.defaults.plugins.legend.labels.boxHeight = 6;
-  Chart.defaults.plugins.legend.labels.padding = 16;
-  Chart.defaults.plugins.tooltip.backgroundColor = 'rgba(17,19,14,0.96)';
-  Chart.defaults.plugins.tooltip.borderColor = 'rgba(255,255,255,0.09)';
-  Chart.defaults.plugins.tooltip.borderWidth = 1;
-  Chart.defaults.plugins.tooltip.cornerRadius = 10;
-  Chart.defaults.plugins.tooltip.padding = 12;
-  Chart.defaults.plugins.tooltip.boxPadding = 5;
-  Chart.defaults.plugins.tooltip.titleColor = THEME.text;
-  Chart.defaults.plugins.tooltip.titleFont = { family: THEME.fontMono, size: 11 };
-  Chart.defaults.plugins.tooltip.bodyFont = { family: THEME.fontMono, size: 12 };
+const main = document.querySelector('#dashboard')
+const dialog = document.querySelector('dialog')
+const tip = document.querySelector('#tip')
+const results = document.querySelector('#results')
+const repo = 'https://github.com/hahwul/ssg-benchmark'
+const esc = (s) => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;')
+const icon = (name) =>
+  `<svg class="icon ${['chevron-down', 'arrow-up-right'].includes(name) ? 'small' : ''}" aria-hidden="true"><use href="#icon-${name}"/></svg>`
+const fmt = (n) => (Number.isFinite(n) ? n.toLocaleString('en-US') : 'N/A')
+const cap = (s) => esc(s.charAt(0).toUpperCase() + s.slice(1))
+const unique = (list) => [...new Set(list)]
+const sizes = (items) => unique(items.map((x) => x.page_count)).sort((a, b) => a - b)
+const date = (r, year = true) =>
+  new Date(r.date + 'T00:00:00').toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: year ? 'numeric' : undefined,
+  })
+const env = (r) =>
+  esc(r.host) +
+  (r.cpus ? ' · ' + esc(r.cpus) + ' CPUs' : '') +
+  (r.memory ? ' · ' + esc(r.memory.toUpperCase().replace(/^(\d+)G$/, '$1 GiB')) : '')
+// Keep local measurements out of the public time series, even on Linux.
+const fromActions = (r) => r.source === 'github-actions'
+const profile = (r) => [r.source, r.host, r.cpus, r.memory, r.methodology].join('|')
+const hostLabel = (r) =>
+  (fromActions(r) ? 'Actions · ' : r.source === 'local' ? 'Local · ' : '') + esc(r.host)
+const sameSeries = (r, other) => profile(r) === profile(other)
+const reference = (r) =>
+  fromActions(r) &&
+  r.parity_ok === true &&
+  r.host === 'Linux x86_64' &&
+  String(r.cpus) === '2' &&
+  r.memory === '5g' &&
+  r.methodology === 2
+const parity = (r) =>
+  r.parity_ok == null ? 'Parity unverified' : r.parity_ok ? 'Output parity passed' : 'Parity failed'
+const definitions = {
+  minimal: 'Markdown to HTML without feeds, pagination or highlighting.',
+  blog: 'Tags, pagination, feed and syntax highlighting.',
+  heavy: 'Blog with sidebars, breadcrumbs and post navigation.',
+  legacy: 'Legacy measurements include container overhead and use different workloads.',
 }
+const state = { sc: 'minimal', tool: 'hwaro', metric: 'time' }
+let runs, run, rows, timeline, scenarios
+
+// Use the measured version for this run. Hexo and Gatsby report CLI versions.
+function version(r, k) {
+  const raw = r.versions?.[k]
+  if (!raw || raw === 'unknown') return 'Unrecorded'
+  const label = raw.replace(/-[a-f0-9]{40}\b/i, '').match(/\d+\.\d+\.\d+(?:-[\w.-]+)?/)
+  return label ? (/cli/i.test(raw) ? 'CLI ' : '') + 'v' + label[0] : esc(raw)
+}
+function ver(r, k) {
+  return `<span class="ver" title="${esc(r.versions?.[k] || 'Version not recorded')}">${version(r, k)}</span>`
+}
+const ms = (x) => x.median_time_ms ?? x.avg_time_ms
+const memory = (x) => x.peak_memory_kb / 1024
+const value = (x) => (state.metric === 'time' ? ms(x) : memory(x))
+const unit = () => (state.metric === 'time' ? 'ms' : 'MiB')
+const metric = () => (state.metric === 'time' ? 'Median build time' : 'Peak memory')
+const num = (x) => (state.metric === 'time' ? fmt(ms(x)) : memory(x).toFixed(1))
+const reading = (x) => `${num(x)} <small>${unit()}</small>`
+const matches = (x, sc = state.sc, pc = state.pc) => x.scenario === sc && x.page_count === pc
+const get = (r, k, sc, pc) => r.results.find((x) => x.ssg === k && matches(x, sc, pc))
+const historyFor = (k) => timeline.filter((r) => get(r, k))
+const measured = (r) => r.results.some((x) => matches(x))
+const runLabel = (r) =>
+  runs.some((other) => other !== r && other.date === r.date && other.host === r.host)
+    ? date(r) + ' · ' + esc(r.id.split('_')[1])
+    : date(r)
+
+// Linear positions represent run order, not elapsed calendar time.
+function hint(r, x) {
+  return `${cap(x.ssg)} ${version(r, x.ssg)} · ${date(r)}
+${cap(x.scenario)} · ${fmt(x.page_count)} pages
+${fmt(ms(x))} ms · ${memory(x).toFixed(1)} MiB
+${env(r)} · ${parity(r)}`
+}
+const tipAttr = (text) => `data-tip="${text}" aria-label="${text}"`
+const details = (k, sc = state.sc, pc = state.pc, id = run.id) =>
+  `data-details="${esc(k)}" data-sc="${esc(sc)}" data-pc="${pc}" data-id="${esc(id)}"`
+
+function select(key, label, items, current, symbol = '') {
+  return `<label class="select">${symbol ? icon(symbol) : ''}
+    <select aria-label="${label}" data-key="${key}">${items
+      .map(
+        ([val, text]) => `<option value="${esc(val)}" ${val === current ? 'selected' : ''}>${text}</option>`,
+      )
+      .join('')}</select>${icon('chevron-down')}</label>`
+}
+function tabs(key, items) {
+  return `<div class="tabs">${items
+    .map(
+      ([val, text]) =>
+        `<button data-key="${key}" data-val="${esc(val)}" aria-pressed="${state[key] === val}" title="${esc(definitions[val] || text)}">${text}</button>`,
+    )
+    .join('')}</div>`
+}
+function controls() {
+  document.querySelector('#measurement-source').textContent = fromActions(run)
+    ? 'Measured on a GitHub Actions runner. Hardware can vary between runs.'
+    : run.source === 'local'
+      ? 'Measured locally. Local results are separate from GitHub Actions runs.'
+      : 'The measurement source was not recorded for this run.'
+  const available = runs.filter((r) => r.results.some((x) => x.scenario === state.sc))
+  const hosts = [...new Map(available.map((r) => [profile(r), r])).values()]
+  const options = hosts.map((r) => {
+    const duplicate = hosts.some((other) => other !== r && hostLabel(other) === hostLabel(r))
+    return [profile(r), hostLabel(r) + (duplicate ? ' · ' + esc(r.cpus) + ' CPU / ' + esc(r.memory) : '')]
+  })
+  const cohort = available.filter((r) => sameSeries(r, run))
+  const dates = cohort.filter(measured).reverse()
+  const counts = sizes(cohort.flatMap((r) => r.results.filter((x) => x.scenario === state.sc)))
+  document.querySelector('#runControls').innerHTML =
+    select('host', 'Host', options, profile(run), 'cpu') +
+    select(
+      'id',
+      'Run date',
+      dates.map((r) => [r.id, runLabel(r)]),
+      run.id,
+      'calendar-event',
+    ) +
+    select(
+      'pc',
+      'Pages',
+      counts.map((n) => [n, fmt(n) + ' pages']),
+      state.pc,
+    )
+  return `<div class="row filters">
+    <div id="scenarioControls">${tabs(
+      'sc',
+      scenarios.map((s) => [s, cap(s)]),
+    )}</div>
+    ${tabs('metric', [
+      ['time', 'Build time'],
+      ['memory', 'Memory'],
+    ])}</div>`
+}
+
+function chart(rs, k, sc = state.sc, pc = state.pc) {
+  const series = rs.map((r) => get(r, k, sc, pc))
+  const range = state.metric === 'time' && series.every((x) => x.max_time_ms != null && x.min_time_ms != null)
+  const max = Math.max(1, ...series.map((x) => (range ? x.max_time_ms : value(x))))
+  const factor = 10 ** Math.floor(Math.log10(max / 4))
+  const step = Math.ceil(max / (4 * factor)) * factor
+  const x = (i) => (rs.length === 1 ? 50 : (i * 100) / (rs.length - 1))
+  const y = (v) => 100 - (v * 25) / step
+  const skip = Math.max(1, Math.ceil((rs.length - 1) / (innerWidth < 680 ? 3 : 6)))
+  const axis = Array.from(
+    { length: 5 },
+    (_, i) => `<div class="gridline" style="bottom:${25 * i}%"><span>${fmt(step * i)}</span></div>`,
+  ).join('')
+  const labels = rs
+    .map((r, i) =>
+      (rs.length - 1 - i) % skip === 0 || (i === 0 && (rs.length - 1) % skip > skip / 2)
+        ? `<span class="tick" style="left:${x(i)}%">${date(r, false)}</span>`
+        : '',
+    )
+    .join('')
+  const guides = rs
+    .map((r, i) =>
+      i && version(r, k) !== version(rs[i - 1], k)
+        ? `<span class="release" style="left:${(x(i) + x(i - 1)) / 2}%"></span>`
+        : '',
+    )
+    .join('')
+  const envelope = range
+    ? [
+        ...series.map((v, i) => x(i) + ',' + y(v.max_time_ms)),
+        ...series.map((v, i) => x(i) + ',' + y(v.min_time_ms)).reverse(),
+      ].join(' ')
+    : ''
+  const path = series.map((v, i) => x(i) + ',' + y(value(v))).join(' ')
+  const points = series
+    .map((v, i) => {
+      const text =
+        hint(rs[i], v) + (range ? '\nRange ' + fmt(v.min_time_ms) + ' to ' + fmt(v.max_time_ms) + ' ms' : '')
+      return `<button class="point" style="left:${x(i)}%;top:${y(value(v))}%" ${tipAttr(text)}></button>`
+    })
+    .join('')
+  return `<div class="plot" role="group" aria-label="${metric()} by run in ${unit()}">
+    <span class="unit">${unit()}</span>${axis}${labels}${guides}
+    <div class="series"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        ${range ? `<polygon points="${envelope}" fill="currentColor" opacity=".13"/>` : ''}
+        <polyline points="${path}" fill="none" stroke="currentColor" vector-effect="non-scaling-stroke" stroke-width="2.2"/>
+    </svg>${points}</div></div>`
+}
+// Each sparkline covers this generator's runs on the selected host.
+function trend(k) {
+  const rs = historyFor(k)
+  const values = rs.map((r) => value(get(r, k)))
+  const lo = Math.min(...values)
+  const span = Math.max(...values) - lo
+  const px = (i) => (rs.length === 1 ? 40 : (i * 80) / (rs.length - 1))
+  const py = (v) => (span ? 22 - ((v - lo) * 19) / span : 12)
+  const points = values.map((v, i) => px(i) + ',' + py(v)).join(' ')
+  return `<svg class="trend" viewBox="0 0 80 25" aria-label="Trend for ${cap(k)}">
+    <polyline points="${points}" stroke="currentColor" stroke-width="1.6" fill="none"/>
+    <circle cx="${px(values.length - 1)}" cy="${py(values.at(-1))}" r="2.5" fill="currentColor"/>
+    ${rs.map((r, i) => `<rect x="${px(i) - 40 / rs.length}" y="0" width="${80 / rs.length + 1}" height="25" fill="transparent" ${tipAttr(hint(r, get(r, k)))}/>`).join('')}
+  </svg>`
+}
+
+function signalBoard() {
+  const list = rows
+    .map(
+      (
+        x,
+      ) => `<button class="line" data-key="tool" data-val="${esc(x.ssg)}" aria-pressed="${state.tool === x.ssg}">
+    <span class="pos">${String(1 + rows.filter((item) => value(item) < value(x)).length).padStart(2, '0')}</span><span class="name">${cap(x.ssg)} ${ver(run, x.ssg)}</span>
+    ${trend(x.ssg)}<strong>${reading(x)}</strong></button>`,
+    )
+    .join('')
+  return `<aside id="leaderboard-list">
+    <div class="row"><h2>All generators</h2><span class="note">${rows.length} measured</span></div>
+    <div class="line caption"><span>#</span><span>Generator</span><span>History</span><span>${state.metric === 'time' ? 'Median' : 'Peak'} ↑</span></div>
+    ${list}</aside>`
+}
+
+// Within-run extremes and the range of run medians answer different questions.
+// The CSV archive records individual extremes for time only.
+function buildRanges(x, rs) {
+  if (state.metric !== 'time' || !Number.isFinite(x.min_time_ms) || !Number.isFinite(x.max_time_ms)) return ''
+  const recorded = run.versions?.[x.ssg]
+  const builds = x.iterations ? ' · ' + fmt(x.iterations) + (x.iterations === 1 ? ' build' : ' builds') : ''
+  const medians =
+    recorded && recorded !== 'unknown' && run.parity_ok === true
+      ? rs
+          .filter((r) => r.parity_ok === true && r.versions?.[x.ssg] === recorded)
+          .map((r) => ms(get(r, x.ssg)))
+      : []
+  const range = (min, max) => (min === max ? fmt(min) + ' ms' : fmt(min) + '–' + fmt(max) + ' ms')
+  return `<dl class="ranges">
+    <div><dt>This run${builds}</dt><dd>${range(x.min_time_ms, x.max_time_ms)}</dd></div>
+    ${
+      medians.length > 1
+        ? `<div><dt>${version(run, x.ssg)} · ${medians.length} medians</dt>
+      <dd>${range(Math.min(...medians), Math.max(...medians))}</dd></div>`
+        : ''
+    }
+  </dl>`
+}
+
+function trace() {
+  const k = state.tool,
+    x = get(run, k),
+    rs = historyFor(k)
+  const releases = []
+  rs.forEach((r, i) => {
+    const label = version(r, k)
+    if (label !== releases.at(-1)?.label) releases.push({ label, i })
+  })
+  const bands = releases
+    .map(({ label, i }, j) => {
+      const end = (releases[j + 1]?.i ?? rs.length) - 1
+      const width = end - i + 1 - (i === 0 ? 0.5 : 0) - (end === rs.length - 1 ? 0.5 : 0)
+      const period = end === i ? date(rs[i]) : date(rs[i]) + ' to ' + date(rs[end])
+      return `<button style="flex:${width || 1}" ${tipAttr(label + ' · ' + period)}><span>${label}</span></button>`
+    })
+    .join('')
+  return `<section id="trace">
+        <div class="row"><h2>${cap(k)} ${ver(run, k)}</h2><button class="note" ${details(k)}>Run history ${icon('arrow-up-right')}</button></div>
+        <div class="current"><strong>${reading(x)}</strong><span>${metric()}<br>${date(run)}</span>
+          ${buildRanges(x, rs)}</div>
+        <div class="bands" id="trendChart">${bands}</div>
+        ${chart(rs, k)}
+        <div class="row note"><span>${rs.length} ${rs.length === 1 ? 'run' : 'runs'} · ${esc(run.host)}</span>
+          ${state.metric === 'time' ? '<span class="range-key">Min to max</span>' : ''}</div>
+      </section>`
+}
+
+// Both comparisons use a single run. Missing measurements stay empty.
+function comparison(r, columns, bySize = false) {
+  const cell = (k, col) => (bySize ? get(r, k, state.sc, col) : get(r, k, col))
+  const keys = unique(r.results.map((x) => x.ssg)).filter((k) => columns.some((col) => cell(k, col)))
+  const sortBy = bySize ? columns.at(-1) : state.sc
+  const sortedValue = (k) => (cell(k, sortBy) ? value(cell(k, sortBy)) : Infinity)
+  keys.sort((a, b) => sortedValue(a) - sortedValue(b))
+  const maxima = columns.map((col) =>
+    Math.max(
+      1,
+      ...keys
+        .map((k) => cell(k, col))
+        .filter(Boolean)
+        .map(value),
+    ),
+  )
+  const titles = columns
+    .map((col) =>
+      bySize
+        ? `<span class="count">${fmt(col)} pages</span>`
+        : `<button data-key="sc" data-val="${esc(col)}" aria-pressed="${col === state.sc}">${cap(col)} ${col === state.sc ? '↑' : ''}</button>`,
+    )
+    .join('')
+  const body = keys
+    .map(
+      (k) => `<div class="workrow" data-current="${k === state.tool}">
+    <span class="name">${cap(k)} ${ver(r, k)}</span>
+    ${columns
+      .map((col, j) => {
+        const x = cell(k, col)
+        if (!x) return '<span class="na" aria-label="Not measured">N/A</span>'
+        const max = bySize ? Math.max(...maxima) : maxima[j]
+        return `<button ${details(k, x.scenario, x.page_count, r.id)} ${tipAttr(hint(r, x))}>
+        <span><i style="width:${(100 * value(x)) / max}%"></i></span>${num(x)}</button>`
+      })
+      .join('')}</div>`,
+    )
+    .join('')
+  return `<div style="--cols:${columns.length}">
+    <div class="workrow caption"><span>Generator</span>${titles}</div>${body}</div>`
+}
+
+function comparisons() {
+  // Some hosts benchmark only one site size. Identify the multi-size run
+  // separately instead of combining measurements across machines.
+  const counts = (r) => sizes(r.results.filter((x) => x.scenario === state.sc))
+  const multi = runs.filter((r) => counts(r).length > 1).reverse()
+  const scale =
+    multi.find((r) => r.id === state.scale) ||
+    multi.find((r) => r === run) ||
+    multi.find(reference) ||
+    multi[0]
+  const columns = scenarios.filter((sc) => run.results.some((x) => matches(x, sc)))
+  return `<section class="workloads" id="triptychPanel">
+    <div class="row"><h2>All workloads</h2><span class="note">${metric()} · ${unit()}</span></div>
+    <div id="scenarioTriptych">${comparison(run, columns)}</div>
+    <p class="note"><span>Bars scale independently by column. </span>N/A means the workload was not measured.</p></section>
+    ${
+      scale
+        ? `<details class="scaling" ${state.expanded ? 'open' : ''}><summary>Page scaling</summary>
+      <div class="row"><span class="note">${cap(state.sc)} · ${metric()} · ${unit()} · ${parity(scale)}</span>
+      ${select(
+        'scale',
+        'Multi-size run',
+        multi.map((r) => [r.id, runLabel(r) + ' · ' + hostLabel(r)]),
+        scale.id,
+        'calendar-event',
+      )}</div>
+      <div id="scalingChart" class="scalegrid">${comparison(scale, counts(scale), true)}</div>
+    </details>`
+        : ''
+    }`
+}
+
+function render() {
+  tip.hidden = true
+  rows = run.results.filter((x) => matches(x)).sort((a, b) => value(a) - value(b))
+  timeline = runs.slice(0, runs.indexOf(run) + 1).filter((r) => sameSeries(r, run))
+  if (!get(run, state.tool)) state.tool = rows[0].ssg
+  const iterations = unique(rows.map((x) => x.iterations)).filter(Boolean)
+  const count = iterations.length === 1 ? `<span>${fmt(iterations[0])} cold builds</span>` : ''
+  main.innerHTML =
+    controls() +
+    `
+    <div class="console">${signalBoard()}${trace()}</div>
+    <div class="meta"><span>${env(run)}</span>${count}
+      <span class="${run.parity_ok === false ? 'warn' : ''}">${parity(run)}</span></div>
+    <p id="scenarioNote" class="note">${esc(definitions[state.sc] || '')}</p>
+    ${comparisons()}`
+  const source = document.querySelector('#source')
+  source.href = repo + '/tree/main/results/' + encodeURIComponent(run.id)
+  source.innerHTML = 'Run ' + esc(run.id) + ' ' + icon('arrow-up-right')
+}
+
+function update(el) {
+  const key = el.dataset.key
+  const val = el.dataset.val ?? el.value
+  const inComparison = el.closest('#scenarioTriptych')
+  state.expanded = !!document.querySelector('.scaling[open]')
+  if (key === 'id') run = runs.find((r) => r.id === val)
+  else if (key !== 'host') state[key] = key === 'pc' ? Number(val) : val
+  if (['host', 'sc', 'pc'].includes(key)) {
+    const host = key === 'host' ? val : profile(run)
+    const candidates = runs.filter((r) => r.results.some((x) => x.scenario === state.sc))
+    const cohort = candidates.filter((r) => profile(r) === host)
+    const available = cohort.length ? cohort : candidates
+    if (!available.includes(run) || !measured(run)) {
+      run = available.filter(measured).at(-1) || available.at(-1)
+      if (!measured(run)) state.pc = Math.max(...sizes(run.results.filter((x) => x.scenario === state.sc)))
+    }
+    state.scale = null
+  }
+  if (key === 'id') state.scale = null
+  render()
+  const scope = inComparison ? document.querySelector('#scenarioTriptych') : document
+  const target = [...scope.querySelectorAll('[data-key]')].find(
+    (item) => item.dataset.key === key && (item.tagName === 'SELECT' || item.dataset.val === val),
+  )
+  target?.focus({ preventScroll: true })
+  if (key === 'tool' && innerWidth <= 900)
+    document.querySelector('#trace').scrollIntoView({ block: 'nearest' })
+}
+
+// The raw table defaults to the current selection. Its archive includes
+// every site size and host for the current scenario, with per-run versions.
+function showResults(selection) {
+  const history = !!selection
+  const { details: k, sc, pc, id } = selection || state
+  const selected = history ? runs.find((r) => r.id === id) : run
+  const rs = history
+    ? runs.slice(0, runs.indexOf(selected) + 1).filter((r) => sameSeries(r, selected) && get(r, k, sc, +pc))
+    : [run]
+  const heading = history ? cap(k) + ' history' : 'Results'
+  dialog.innerHTML = `<div class="dialog-head"><div class="row"><h2 id="dialog-title">${heading}</h2>
+    <button data-close aria-label="Close">${icon('x')}</button></div>
+    <div class="row table-actions"><p id="context"></p>${history ? '' : '<label><input type="checkbox"> All runs and page counts</label>'}</div></div>
+    ${history ? chart(rs, k, sc, +pc) : ''}<div class="scroll"><table id="resultsTable"></table></div>
+    <p>CLI indicates the command-line version. Build conditions can vary between runs. <a href="data.json" download>Download JSON</a></p>`
+  const columns = [
+    ['Run', (r, x) => r.id, (r, x) => esc(r.id)],
+    ['Generator', (r, x) => x.ssg, (r, x) => cap(x.ssg)],
+    ['Version', (r, x) => version(r, x.ssg), (r, x) => ver(r, x.ssg)],
+    ['Host', (r) => hostLabel(r), (r) => hostLabel(r)],
+    ['Pages', (r, x) => x.page_count],
+    ['Median (ms)', (r, x) => ms(x)],
+    ['Min (ms)', (r, x) => x.min_time_ms],
+    ['Max (ms)', (r, x) => x.max_time_ms],
+    ['Peak (MiB)', (r, x) => memory(x), (r, x) => memory(x).toFixed(1)],
+    ['HTML', (r, x) => x.output_files],
+    ['Parity', (r) => parity(r), (r) => parity(r)],
+  ]
+  const table = dialog.querySelector('table')
+  const all = dialog.querySelector('input')
+  let sort = history ? 0 : state.metric === 'time' ? 5 : 8
+  let asc = !history
+  function draw() {
+    const records = (all?.checked ? runs : rs).flatMap((r) =>
+      r.results
+        .filter(
+          (x) => x.scenario === sc && (all?.checked || x.page_count === +pc) && (!history || x.ssg === k),
+        )
+        .map((x) => [r, x]),
+    )
+    const key = columns[sort][1]
+    records.sort((a, b) => {
+      const av = key(...a),
+        bv = key(...b)
+      return (
+        (asc ? 1 : -1) * (typeof av === 'string' ? av.localeCompare(bv, 'en', { numeric: true }) : av - bv)
+      )
+    })
+    dialog.querySelector('#context').textContent =
+      cap(sc) +
+      ' · ' +
+      (all?.checked ? fmt(records.length) + ' measurements' : fmt(+pc) + ' pages · ' + selected.host)
+    table.innerHTML = `<thead><tr>${columns
+      .map(
+        ([label], i) =>
+          `<th aria-sort="${sort !== i ? 'none' : asc ? 'ascending' : 'descending'}"><button data-sort="${i}">${label}${sort === i ? (asc ? ' ↑' : ' ↓') : ''}</button></th>`,
+      )
+      .join('')}</tr></thead>
+      <tbody>${records
+        .map(
+          ([r, x]) =>
+            `<tr class="${r.parity_ok === false ? 'warn' : ''}">${columns
+              .map(([, key, format]) => `<td>${format ? format(r, x) : fmt(key(r, x))}</td>`)
+              .join('')}</tr>`,
+        )
+        .join('')}</tbody>`
+    table.parentElement.scrollTop = 0
+  }
+  table.onclick = (e) => {
+    const btn = e.target.closest('[data-sort]')
+    if (!btn) return
+    const i = +btn.dataset.sort
+    asc = i === sort ? !asc : true
+    sort = i
+    draw()
+    table.querySelector('[data-sort="' + i + '"]').focus({ preventScroll: true })
+  }
+  all?.addEventListener('change', draw)
+  draw()
+  dialog.showModal()
+  dialog.scrollTop = 0
+}
+
+results.addEventListener('click', () => showResults())
+document.addEventListener('change', (e) => {
+  if (e.target.matches('select[data-key]')) update(e.target)
+})
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('button')
+  if (!btn) return
+  if (btn.dataset.key) update(btn)
+  else if (btn.dataset.details) showResults(btn.dataset)
+  else if (btn.hasAttribute('data-close')) dialog.close()
+  else if (btn.dataset.tip) tooltip(btn)
+})
+function tooltip(el) {
+  if (!el) {
+    tip.hidden = true
+    return
+  }
+  const parent = dialog.open ? dialog : document.body
+  if (tip.parentElement !== parent) parent.append(tip)
+  tip.innerText = el.dataset.tip
+  tip.hidden = false
+  const rect = el.getBoundingClientRect()
+  tip.style.left =
+    Math.max(
+      6,
+      Math.min(innerWidth - tip.offsetWidth - 6, rect.left + rect.width / 2 - tip.offsetWidth / 2),
+    ) + 'px'
+  tip.style.top =
+    (rect.top > tip.offsetHeight + 10 ? rect.top - tip.offsetHeight - 9 : rect.bottom + 9) + 'px'
+}
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') tooltip(null)
+})
+document.addEventListener('pointerover', (e) => tooltip(e.target.closest('[data-tip]')))
+document.addEventListener('pointerdown', (e) => tooltip(e.target.closest('[data-tip]')))
+document.addEventListener('focusin', (e) => tooltip(e.target.closest('[data-tip]')))
+document.addEventListener('pointerout', (e) => {
+  if (!e.relatedTarget) tooltip(null)
+})
+document.addEventListener('scroll', () => tooltip(null), true)
+dialog.addEventListener('close', () => {
+  document.body.append(tip)
+  tooltip(null)
+})
 
 async function init() {
   try {
-    const resp = await fetch('data.json');
-    DATA = await resp.json();
-  } catch (e) {
-    return;
-  }
-
-  applyChartTheme();
-
-  const el = document.getElementById('updated');
-  if (el) el.textContent = 'Last updated ' + new Date(DATA.generated).toLocaleString();
-
-  const scenarios = getScenarios();
-  selectedScenario = scenarios.indexOf('minimal') >= 0 ? 'minimal' : scenarios[0];
-
-  renderTriptych();
-  renderScenarioControls();
-  renderAll();
-}
-
-function scenarioOf(r) {
-  return r.scenario || 'legacy';
-}
-
-function getScenarios() {
-  const order = ['minimal', 'blog', 'heavy', 'legacy'];
-  const found = new Set();
-  DATA.runs.forEach(function(run) { run.results.forEach(function(r) { found.add(scenarioOf(r)); }); });
-  return order.filter(function(s) { return found.has(s); });
-}
-
-// Runs that contain at least one result for the selected scenario,
-// with results filtered down to that scenario.
-function scenarioRuns() {
-  return DATA.runs
-    .map(function(run) {
-      return {
-        id: run.id,
-        date: run.date,
-        methodology: run.methodology || 1,
-        results: run.results.filter(function(r) { return scenarioOf(r) === selectedScenario; })
-      };
-    })
-    .filter(function(run) { return run.results.length > 0; });
-}
-
-function latestRun() {
-  const runs = scenarioRuns();
-  return runs[runs.length - 1];
-}
-
-function getSSGs() {
-  const ssgs = new Set();
-  scenarioRuns().forEach(function(r) { r.results.forEach(function(d) { ssgs.add(d.ssg); }); });
-  return Array.from(ssgs).sort();
-}
-
-function getPageCounts() {
-  const pcs = new Set();
-  scenarioRuns().forEach(function(r) { r.results.forEach(function(d) { pcs.add(d.page_count); }); });
-  return Array.from(pcs).sort(function(a, b) { return a - b; });
-}
-
-function formatMs(ms) {
-  if (ms >= 1000) return (ms / 1000).toFixed(2) + 's';
-  return ms + 'ms';
-}
-
-function displayName(ssg) {
-  return ssg.charAt(0).toUpperCase() + ssg.slice(1);
-}
-
-function selectScenario(sc) {
-  if (selectedScenario === sc) return;
-  selectedScenario = sc;
-  syncScenarioUI();
-  renderAll();
-}
-
-function syncScenarioUI() {
-  document.querySelectorAll('#scenarioControls button').forEach(function(b) {
-    b.classList.toggle('active', b.dataset.scenario === selectedScenario);
-  });
-  document.querySelectorAll('#scenarioTriptych .tri-col').forEach(function(col) {
-    col.classList.toggle('active', col.dataset.scenario === selectedScenario);
-  });
-}
-
-function renderScenarioControls() {
-  const container = document.getElementById('scenarioControls');
-  if (!container) return;
-  container.innerHTML = '';
-
-  getScenarios().forEach(function(sc) {
-    const btn = document.createElement('button');
-    btn.textContent = SCENARIO_LABELS[sc] || sc;
-    btn.dataset.scenario = sc;
-    btn.style.setProperty('--sc', SCENARIO_ACCENTS[sc] || '#cdf655');
-    btn.className = sc === selectedScenario ? 'active' : '';
-    btn.addEventListener('click', function() { selectScenario(sc); });
-    container.appendChild(btn);
-  });
-}
-
-// Scenario triptych: the three v2 workloads side by side, each a
-// mini-leaderboard at the largest common page count of its latest run.
-function renderTriptych() {
-  const panel = document.getElementById('triptychPanel');
-  const container = document.getElementById('scenarioTriptych');
-  if (!panel || !container) return;
-
-  const scenarios = getScenarios().filter(function(s) { return s !== 'legacy'; });
-  if (scenarios.length < 2) { panel.hidden = true; return; }
-  panel.hidden = false;
-
-  const prev = selectedScenario;
-  let refPc = null;
-  const columns = scenarios.map(function(sc) {
-    selectedScenario = sc;
-    const run = latestRun();
-    if (!run) return null;
-    const pcs = run.results.map(function(r) { return r.page_count; });
-    const pc = Math.max.apply(null, pcs);
-    refPc = Math.max(refPc || 0, pc);
-    const entries = run.results
-      .filter(function(r) { return r.page_count === pc; })
-      .sort(function(a, b) { return a.avg_time_ms - b.avg_time_ms; });
-    return { sc: sc, pc: pc, entries: entries, runDate: run.date };
-  }).filter(Boolean);
-  selectedScenario = prev;
-
-  const note = document.getElementById('triptychNote');
-  if (note && refPc) note.textContent = 'median build time @ ' + refPc.toLocaleString() + ' pages';
-
-  container.innerHTML = columns.map(function(col, ci) {
-    const accent = SCENARIO_ACCENTS[col.sc] || '#cdf655';
-    const slowest = Math.max.apply(null, col.entries.map(function(e) { return e.avg_time_ms; }));
-    const rows = col.entries.map(function(e, i) {
-      const meta = SSG_META[e.ssg] || { color: '#888' };
-      const pct = Math.max(2, (e.avg_time_ms / slowest) * 100);
-      const delay = 120 + ci * 90 + i * 60;
-      return '<li class="tri-row' + (i === 0 ? ' first' : '') + '">' +
-        '<span class="tri-ssg"><span class="dot" style="--c:' + meta.color + '"></span>' + displayName(e.ssg) + '</span>' +
-        '<span class="tri-track"><span class="tri-fill" style="width:' + pct.toFixed(1) + '%;animation-delay:' + delay + 'ms"></span></span>' +
-        '<span class="tri-time">' + formatMs(e.avg_time_ms) + '</span>' +
-        '</li>';
-    }).join('');
-    return '<div class="tri-col' + (col.sc === selectedScenario ? ' active' : '') + '"' +
-      ' data-scenario="' + col.sc + '" style="--sc:' + accent + '"' +
-      ' role="button" tabindex="0"' +
-      ' aria-label="Show ' + (SCENARIO_LABELS[col.sc] || col.sc) + ' scenario details">' +
-      '<div class="tri-head">' +
-        '<span class="tri-name">' + (SCENARIO_LABELS[col.sc] || col.sc) + '</span>' +
-        '<span class="tri-tagline">' + (SCENARIO_TAGLINES[col.sc] || '') + '</span>' +
-      '</div>' +
-      '<ol class="tri-list">' + rows + '</ol>' +
-      '<span class="tri-foot">@ ' + col.pc.toLocaleString() + ' pages</span>' +
-      '</div>';
-  }).join('');
-
-  container.querySelectorAll('.tri-col').forEach(function(col) {
-    col.addEventListener('click', function() { selectScenario(col.dataset.scenario); });
-    col.addEventListener('keydown', function(e) {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        selectScenario(col.dataset.scenario);
-      }
-    });
-  });
-}
-
-function renderAll() {
-  const note = document.getElementById('scenarioNote');
-  if (note) note.textContent = SCENARIO_NOTES[selectedScenario] || '';
-
-  if (scalingChart) { scalingChart.destroy(); scalingChart = null; }
-  if (trendChart) { trendChart.destroy(); trendChart = null; }
-  barCharts.forEach(function(c) { c.destroy(); });
-  barCharts = [];
-
-  renderLeaderboard();
-  renderScalingChart();
-  renderBarCharts();
-  renderTrendControls();
-  renderTrendChart();
-  renderTable();
-}
-
-function renderLeaderboard() {
-  var container = document.getElementById('leaderboard-list');
-  if (!container) return;
-  container.innerHTML = '';
-  container.style.setProperty('--sc', SCENARIO_ACCENTS[selectedScenario] || '#cdf655');
-  var run = latestRun();
-  if (!run) return;
-
-  var rows = [];
-  getSSGs().forEach(function(ssg) {
-    var results = run.results.filter(function(r) { return r.ssg === ssg; });
-    if (!results.length) return;
-    var maxPc = Math.max.apply(null, results.map(function(r) { return r.page_count; }));
-    var entry = results.find(function(r) { return r.page_count === maxPc; });
-    rows.push({ ssg: ssg, entry: entry });
-  });
-  if (!rows.length) return;
-
-  var refPc = Math.max.apply(null, rows.map(function(r) { return r.entry.page_count; }));
-  var main = rows.filter(function(r) { return r.entry.page_count === refPc; })
-    .sort(function(a, b) { return a.entry.avg_time_ms - b.entry.avg_time_ms; });
-  var rest = rows.filter(function(r) { return r.entry.page_count !== refPc; })
-    .sort(function(a, b) { return b.entry.page_count - a.entry.page_count || a.entry.avg_time_ms - b.entry.avg_time_ms; });
-  var ordered = main.concat(rest);
-  var slowest = Math.max.apply(null, ordered.map(function(r) { return r.entry.avg_time_ms; }));
-
-  var note = document.getElementById('leaderboard-note');
-  if (note) note.textContent = (SCENARIO_LABELS[selectedScenario] || selectedScenario) + ' · median build time @ ' + refPc.toLocaleString() + ' pages';
-
-  container.innerHTML = ordered.map(function(row, i) {
-    var meta = SSG_META[row.ssg] || { color: '#888', lang: '?', desc: '' };
-    var pct = Math.max(1.5, (row.entry.avg_time_ms / slowest) * 100);
-    var isFirst = i === 0 && row.entry.page_count === refPc;
-    var pcNote = row.entry.page_count !== refPc
-      ? '<small>@ ' + row.entry.page_count.toLocaleString() + ' pages</small>' : '';
-    return '<div class="lb-row' + (isFirst ? ' first' : '') + '">' +
-      '<span class="lb-rank">' + String(i + 1).padStart(2, '0') + '</span>' +
-      '<span class="lb-name" title="' + meta.desc + '">' +
-        '<span class="dot" style="--c:' + meta.color + '"></span>' +
-        displayName(row.ssg) +
-        '<span class="lb-lang">' + meta.lang + '</span>' +
-        (isFirst ? '<span class="lb-badge">FASTEST</span>' : '') +
-      '</span>' +
-      '<span class="lb-track"><span class="lb-fill" style="--c:' + meta.color + ';width:' + pct.toFixed(1) + '%;animation-delay:' + (150 + i * 70) + 'ms"></span></span>' +
-      '<span class="lb-time">' + formatMs(row.entry.avg_time_ms) + pcNote + '</span>' +
-      '</div>';
-  }).join('');
-}
-
-function lineDataset(ssg, data) {
-  var meta = SSG_META[ssg] || { color: '#888' };
-  return {
-    label: displayName(ssg),
-    data: data,
-    borderColor: meta.color,
-    backgroundColor: meta.color,
-    borderWidth: 2,
-    tension: 0.35,
-    pointRadius: 3.5,
-    pointHoverRadius: 6,
-    pointBackgroundColor: THEME.panelBg,
-    pointBorderColor: meta.color,
-    pointBorderWidth: 1.5,
-    fill: false,
-    spanGaps: true
-  };
-}
-
-function chartOptions() {
-  return {
-    responsive: true,
-    maintainAspectRatio: false,
-    interaction: { mode: 'index', intersect: false },
-    plugins: {
-      tooltip: {
-        itemSort: function(a, b) { return a.parsed.y - b.parsed.y; },
-        callbacks: { label: function(ctx) { return ' ' + ctx.dataset.label + ': ' + formatMs(ctx.raw); } }
-      }
-    },
-    scales: {
-      y: {
-        ticks: { font: { family: THEME.fontMono, size: 11 }, callback: function(v) { return formatMs(v); } },
-        grid: { color: THEME.grid },
-        border: { display: false }
-      },
-      x: {
-        ticks: { font: { family: THEME.fontMono, size: 11 } },
-        grid: { display: false },
-        border: { display: false }
-      }
+    const response = await fetch('data.json')
+    if (!response.ok) throw Error('HTTP ' + response.status)
+    const data = await response.json()
+    runs = data.runs.filter((r) => r.results.length)
+    if (!runs.length) {
+      main.textContent = 'No successful benchmark measurements yet.'
+      return
     }
-  };
-}
-
-function renderScalingChart() {
-  var canvas = document.getElementById('scalingChart');
-  if (!canvas) return;
-  var run = latestRun();
-  if (!run) return;
-  var ssgs = getSSGs();
-  var pageCounts = getPageCounts();
-
-  var datasets = ssgs.map(function(ssg) {
-    var data = pageCounts.map(function(pc) {
-      var entry = run.results.find(function(r) { return r.ssg === ssg && r.page_count === pc; });
-      return entry ? entry.avg_time_ms : null;
-    });
-    return lineDataset(ssg, data);
-  });
-
-  scalingChart = new Chart(canvas, {
-    type: 'line',
-    data: { labels: pageCounts.map(function(pc) { return pc.toLocaleString() + ' pages'; }), datasets: datasets },
-    options: chartOptions()
-  });
-}
-
-function renderBarCharts() {
-  var container = document.getElementById('barCharts');
-  if (!container) return;
-  container.innerHTML = '';
-  var run = latestRun();
-  if (!run) return;
-  var ssgs = getSSGs();
-  var pageCounts = getPageCounts();
-
-  pageCounts.forEach(function(pc) {
-    var wrapper = document.createElement('div');
-    wrapper.innerHTML = '<h3>' + pc.toLocaleString() + ' Pages</h3><div class="chart-wrapper"><canvas></canvas></div>';
-    container.appendChild(wrapper);
-
-    var canvas = wrapper.querySelector('canvas');
-    var data = ssgs.map(function(ssg) {
-      var entry = run.results.find(function(r) { return r.ssg === ssg && r.page_count === pc; });
-      return entry ? entry.avg_time_ms : 0;
-    });
-    var colors = ssgs.map(function(s) { return (SSG_META[s] || { color: '#888' }).color; });
-
-    barCharts.push(new Chart(canvas, {
-      type: 'bar',
-      data: {
-        labels: ssgs.map(displayName),
-        datasets: [{
-          data: data,
-          backgroundColor: colors.map(function(c) { return c + 'D9'; }),
-          hoverBackgroundColor: colors,
-          borderWidth: 0,
-          borderRadius: 6,
-          maxBarThickness: 42
-        }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-          legend: { display: false },
-          tooltip: { callbacks: { label: function(ctx) { return ' ' + formatMs(ctx.raw); } } }
-        },
-        scales: {
-          y: {
-            ticks: { font: { family: THEME.fontMono, size: 11 }, callback: function(v) { return formatMs(v); } },
-            grid: { color: THEME.grid },
-            border: { display: false }
-          },
-          x: {
-            ticks: { font: { family: THEME.fontMono, size: 11 } },
-            grid: { display: false },
-            border: { display: false }
-          }
-        }
-      }
-    }));
-  });
-}
-
-function renderTrendControls() {
-  var pageCounts = getPageCounts();
-  var container = document.getElementById('trendControls');
-  if (!container) return;
-  container.innerHTML = '';
-  selectedPageCount = pageCounts[pageCounts.length - 1];
-
-  pageCounts.forEach(function(pc) {
-    var btn = document.createElement('button');
-    btn.textContent = pc.toLocaleString() + ' pages';
-    btn.className = pc === selectedPageCount ? 'active' : '';
-    btn.addEventListener('click', function() {
-      selectedPageCount = pc;
-      container.querySelectorAll('button').forEach(function(b) { b.classList.remove('active'); });
-      btn.classList.add('active');
-      renderTrendChart();
-    });
-    container.appendChild(btn);
-  });
-}
-
-function renderTrendChart() {
-  var canvas = document.getElementById('trendChart');
-  if (!canvas) return;
-  if (trendChart) { trendChart.destroy(); trendChart = null; }
-  var ssgs = getSSGs();
-  var runs = scenarioRuns();
-  if (!runs.length) return;
-
-  var labels = runs.map(function(r) { return r.date; });
-  var datasets = ssgs.map(function(ssg) {
-    var data = runs.map(function(r) {
-      var entry = r.results.find(function(d) { return d.ssg === ssg && d.page_count === selectedPageCount; });
-      return entry ? entry.avg_time_ms : null;
-    });
-    return lineDataset(ssg, data);
-  });
-
-  trendChart = new Chart(canvas, {
-    type: 'line',
-    data: { labels: labels, datasets: datasets },
-    options: chartOptions()
-  });
-}
-
-function renderTable() {
-  var tbody = document.querySelector('#resultsTable tbody');
-  if (!tbody) return;
-  var rows = [];
-
-  scenarioRuns().forEach(function(run) {
-    run.results.forEach(function(r) {
-      rows.push({
-        run: run.date, runId: run.id, ssg: r.ssg, scenario: scenarioOf(r),
-        page_count: r.page_count, avg_time_ms: r.avg_time_ms,
-        min_time_ms: r.min_time_ms, max_time_ms: r.max_time_ms
-      });
-    });
-  });
-
-  function render() {
-    rows.sort(function(a, b) {
-      var va = a[tableSortCol], vb = b[tableSortCol];
-      if (typeof va === 'string') return tableSortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
-      return tableSortAsc ? va - vb : vb - va;
-    });
-
-    tbody.innerHTML = rows.map(function(r) {
-      var meta = SSG_META[r.ssg] || { color: '#888' };
-      return '<tr>' +
-        '<td class="mono">' + r.run + '</td>' +
-        '<td><span class="ssg-badge" style="background:' + meta.color + '"></span><span class="ssg-name">' + r.ssg + '</span></td>' +
-        '<td class="mono">' + r.scenario + '</td>' +
-        '<td class="num mono">' + r.page_count.toLocaleString() + '</td>' +
-        '<td class="num">' + r.avg_time_ms.toLocaleString() + '</td>' +
-        '<td class="num dim">' + r.min_time_ms.toLocaleString() + '</td>' +
-        '<td class="num dim">' + r.max_time_ms.toLocaleString() + '</td>' +
-        '</tr>';
-    }).join('');
-
-    document.querySelectorAll('#resultsTable th').forEach(function(th) {
-      var existing = th.querySelector('.sort-icon');
-      if (existing) existing.remove();
-      if (th.dataset.col === tableSortCol) {
-        var span = document.createElement('span');
-        span.className = 'sort-icon';
-        span.textContent = tableSortAsc ? ' ↑' : ' ↓';
-        th.appendChild(span);
-      }
-    });
+    for (const r of runs) {
+      r.host ||= 'Unknown host'
+      for (const x of r.results) x.scenario ||= 'legacy'
+    }
+    const found = unique(runs.flatMap((r) => r.results.map((x) => x.scenario)))
+    scenarios = unique([...Object.keys(definitions), ...found]).filter((s) => found.includes(s))
+    state.sc = scenarios[0]
+    const available = runs.filter((r) => r.results.some((x) => x.scenario === state.sc))
+    run = available.filter(reference).at(-1) || available.at(-1)
+    state.pc = Math.max(...sizes(run.results.filter((x) => x.scenario === state.sc)))
+    render()
+    results.hidden = false
+  } catch (error) {
+    main.innerHTML = '<p role="alert">Could not load benchmark results. <a href="./">Try again</a></p>'
+    console.error(error)
   }
-
-  if (!tableBound) {
-    tableBound = true;
-    document.querySelectorAll('#resultsTable th').forEach(function(th) {
-      th.addEventListener('click', function() {
-        if (tableSortCol === th.dataset.col) { tableSortAsc = !tableSortAsc; }
-        else { tableSortCol = th.dataset.col; tableSortAsc = true; }
-        renderTable();
-      });
-    });
-  }
-
-  render();
 }
-
-init();
+init()
