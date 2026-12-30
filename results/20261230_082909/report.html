@@ -1,0 +1,266 @@
+[0;34m[REPORT][0m Processing results from: results/20261230_082909
+[0;34m[REPORT][0m Multiple scenarios in results; html report covers scenario 'blog' only.
+[0;34m[REPORT][0m Use -f markdown for all scenarios.
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SSG Benchmark Report</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        h1, h2, h3 { color: #333; }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: white;
+            margin: 20px 0;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+        }
+        th { background: #4a90d9; color: white; }
+        tr:hover { background: #f0f7ff; }
+        .bar-container {
+            width: 100%;
+            background: #e0e0e0;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        .bar {
+            height: 24px;
+            background: linear-gradient(90deg, #4a90d9, #67b26f);
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            padding-left: 8px;
+            color: white;
+            font-size: 12px;
+        }
+        .summary-card {
+            background: white;
+            padding: 20px;
+            margin: 10px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            display: inline-block;
+            min-width: 200px;
+        }
+        .summary-card h3 { margin-top: 0; color: #4a90d9; }
+        .metric { font-size: 2em; font-weight: bold; color: #333; }
+    </style>
+</head>
+<body>
+    <h1>🚀 SSG Benchmark Report</h1>
+    <p><strong>Generated:</strong> Wed Dec 30 08:43:20 UTC 2026</p>
+    <p><strong>Results ID:</strong> 20261230_082909</p>
+    <h2>📊 Summary</h2>
+    <table>
+        <tr><th>SSG</th><th>Pages</th><th>Avg Time (ms)</th><th>Min</th><th>Max</th><th>Memory (KB)</th><th>Visualization</th></tr>
+        <tr>
+            <td><strong>eleventy</strong></td>
+            <td>10</td>
+            <td>382.7</td>
+            <td>375</td>
+            <td>390</td>
+            <td>58996</td>
+            <td><div class="bar-container"><div class="bar" style="width: 7%">382.7ms</div></div></td>
+        </tr>
+        <tr>
+            <td><strong>eleventy</strong></td>
+            <td>100</td>
+            <td>534.0</td>
+            <td>521</td>
+            <td>542</td>
+            <td>87605</td>
+            <td><div class="bar-container"><div class="bar" style="width: 10%">534.0ms</div></div></td>
+        </tr>
+        <tr>
+            <td><strong>eleventy</strong></td>
+            <td>1000</td>
+            <td>1740.0</td>
+            <td>1726</td>
+            <td>1758</td>
+            <td>179629</td>
+            <td><div class="bar-container"><div class="bar" style="width: 34%">1740.0ms</div></div></td>
+        </tr>
+        <tr>
+            <td><strong>hexo</strong></td>
+            <td>10</td>
+            <td>500.0</td>
+            <td>492</td>
+            <td>509</td>
+            <td>65203</td>
+            <td><div class="bar-container"><div class="bar" style="width: 10%">500.0ms</div></div></td>
+        </tr>
+        <tr>
+            <td><strong>hexo</strong></td>
+            <td>100</td>
+            <td>725.3</td>
+            <td>725</td>
+            <td>726</td>
+            <td>107197</td>
+            <td><div class="bar-container"><div class="bar" style="width: 14%">725.3ms</div></div></td>
+        </tr>
+        <tr>
+            <td><strong>hexo</strong></td>
+            <td>1000</td>
+            <td>2229.7</td>
+            <td>2214</td>
+            <td>2247</td>
+            <td>373088</td>
+            <td><div class="bar-container"><div class="bar" style="width: 44%">2229.7ms</div></div></td>
+        </tr>
+        <tr>
+            <td><strong>hugo</strong></td>
+            <td>10</td>
+            <td>61.7</td>
+            <td>61</td>
+            <td>62</td>
+            <td>26405</td>
+            <td><div class="bar-container"><div class="bar" style="width: 1%">61.7ms</div></div></td>
+        </tr>
+        <tr>
+            <td><strong>hugo</strong></td>
+            <td>100</td>
+            <td>97.0</td>
+            <td>96</td>
+            <td>99</td>
+            <td>35276</td>
+            <td><div class="bar-container"><div class="bar" style="width: 1%">97.0ms</div></div></td>
+        </tr>
+        <tr>
+            <td><strong>hugo</strong></td>
+            <td>1000</td>
+            <td>457.3</td>
+            <td>454</td>
+            <td>463</td>
+            <td>122899</td>
+            <td><div class="bar-container"><div class="bar" style="width: 9%">457.3ms</div></div></td>
+        </tr>
+        <tr>
+            <td><strong>hwaro</strong></td>
+            <td>10</td>
+            <td>34.3</td>
+            <td>34</td>
+            <td>35</td>
+            <td>10500</td>
+            <td><div class="bar-container"><div class="bar" style="width: 0%">34.3ms</div></div></td>
+        </tr>
+        <tr>
+            <td><strong>hwaro</strong></td>
+            <td>100</td>
+            <td>56.7</td>
+            <td>56</td>
+            <td>57</td>
+            <td>16849</td>
+            <td><div class="bar-container"><div class="bar" style="width: 1%">56.7ms</div></div></td>
+        </tr>
+        <tr>
+            <td><strong>hwaro</strong></td>
+            <td>1000</td>
+            <td>274.0</td>
+            <td>257</td>
+            <td>289</td>
+            <td>65853</td>
+            <td><div class="bar-container"><div class="bar" style="width: 5%">274.0ms</div></div></td>
+        </tr>
+        <tr>
+            <td><strong>jekyll</strong></td>
+            <td>10</td>
+            <td>489.0</td>
+            <td>479</td>
+            <td>503</td>
+            <td>40748</td>
+            <td><div class="bar-container"><div class="bar" style="width: 9%">489.0ms</div></div></td>
+        </tr>
+        <tr>
+            <td><strong>jekyll</strong></td>
+            <td>100</td>
+            <td>536.0</td>
+            <td>529</td>
+            <td>548</td>
+            <td>45984</td>
+            <td><div class="bar-container"><div class="bar" style="width: 10%">536.0ms</div></div></td>
+        </tr>
+        <tr>
+            <td><strong>jekyll</strong></td>
+            <td>1000</td>
+            <td>1228.7</td>
+            <td>1209</td>
+            <td>1240</td>
+            <td>86543</td>
+            <td><div class="bar-container"><div class="bar" style="width: 24%">1228.7ms</div></div></td>
+        </tr>
+        <tr>
+            <td><strong>pelican</strong></td>
+            <td>10</td>
+            <td>349.0</td>
+            <td>348</td>
+            <td>350</td>
+            <td>33344</td>
+            <td><div class="bar-container"><div class="bar" style="width: 7%">349.0ms</div></div></td>
+        </tr>
+        <tr>
+            <td><strong>pelican</strong></td>
+            <td>100</td>
+            <td>786.7</td>
+            <td>784</td>
+            <td>792</td>
+            <td>36128</td>
+            <td><div class="bar-container"><div class="bar" style="width: 15%">786.7ms</div></div></td>
+        </tr>
+        <tr>
+            <td><strong>pelican</strong></td>
+            <td>1000</td>
+            <td>4981.3</td>
+            <td>4948</td>
+            <td>5013</td>
+            <td>58700</td>
+            <td><div class="bar-container"><div class="bar" style="width: 100%">4981.3ms</div></div></td>
+        </tr>
+        <tr>
+            <td><strong>zola</strong></td>
+            <td>10</td>
+            <td>208.0</td>
+            <td>176</td>
+            <td>228</td>
+            <td>68487</td>
+            <td><div class="bar-container"><div class="bar" style="width: 4%">208.0ms</div></div></td>
+        </tr>
+        <tr>
+            <td><strong>zola</strong></td>
+            <td>100</td>
+            <td>279.7</td>
+            <td>262</td>
+            <td>297</td>
+            <td>73091</td>
+            <td><div class="bar-container"><div class="bar" style="width: 5%">279.7ms</div></div></td>
+        </tr>
+        <tr>
+            <td><strong>zola</strong></td>
+            <td>1000</td>
+            <td>1250.7</td>
+            <td>1211</td>
+            <td>1323</td>
+            <td>124909</td>
+            <td><div class="bar-container"><div class="bar" style="width: 25%">1250.7ms</div></div></td>
+        </tr>
+    </table>
+    <h2>📈 Analysis</h2>
+    <p>Lower build times indicate better performance. Memory usage should be considered alongside build time for overall efficiency.</p>
+
+    <footer style="margin-top: 40px; padding-top: 20px; border-top: 1px solid #ddd; color: #666;">
+        <p>Generated by SSG Benchmark - <a href="https://github.com/hahwul/ssg-benchmark">GitHub</a></p>
+    </footer>
+</body>
+</html>
