@@ -62,33 +62,41 @@ aggregate_csv() {
     }' "$csv_file" | sort | cut -f2-
 }
 
-# {ssg: "version"} from a run's versions.json, or {} when the run predates it.
-compact_json() {
-    local file=$1 key=$2
-    [ -f "$file" ] || { echo '{}'; return; }
-    python3 - "$file" "$key" <<'PY' 2>/dev/null || echo '{}'
-import json, sys
-try:
-    data = json.load(open(sys.argv[1]))
-except Exception:
-    print("{}"); raise SystemExit
-section = data.get(sys.argv[2]) or {}
-print(json.dumps({k: v.get("version", "unknown") for k, v in section.items()},
-                 sort_keys=True))
-PY
-}
+# Read recorded metadata together. Missing sidecars are normal for older runs.
+run_metadata() {
+    python3 - "$1" <<'PYTHON'
+import json
+import sys
+from pathlib import Path
 
-# true / false / null (null = run predates the machine-readable parity verdict)
-parity_verdict() {
-    local file=$1
-    [ -f "$file" ] || { echo 'null'; return; }
-    python3 -c '
-import json, sys
-try:
-    print("true" if json.load(open(sys.argv[1])).get("ok") else "false")
-except Exception:
-    print("null")
-' "$file" 2>/dev/null || echo 'null'
+def read(name):
+    try:
+        return json.loads((Path(sys.argv[1]) / name).read_text())
+    except (OSError, ValueError):
+        return {}
+
+config = read("config.json")
+measured = read("versions.json").get("measured") or {}
+source = config.get("source")
+if not source:
+    # Use the checked-in provenance list even in shallow Actions checkouts.
+    folder = Path(sys.argv[1])
+    archive = folder.parent / "run-sources.tsv"
+    if archive.exists():
+        sources = dict(line.split("\t") for line in archive.read_text().splitlines()
+                       if line and not line.startswith("#"))
+        source = sources.get(folder.name)
+metadata = {
+    "source": source,
+    "memory": config.get("docker_memory"),
+    "host": config.get("host"),
+    "cpus": config.get("docker_cpus_effective") or config.get("docker_cpus"),
+    "parity_ok": read("parity.json").get("ok"),
+    "versions": {k: v.get("version", "unknown") for k, v in measured.items()},
+}
+for key, value in metadata.items():
+    print(f'      "{key}": {json.dumps(value, sort_keys=True)},')
+PYTHON
 }
 
 # Start JSON
@@ -125,19 +133,12 @@ for run_dir in $(ls -d "$RESULTS_DIR"/[0-9]*_[0-9]* 2>/dev/null | sort); do
         echo '    ,' >> "$OUTPUT_FILE"
     fi
 
-    # Provenance travels with the numbers. A chart that plots two runs against
-    # each other while one of them failed the parity guard, or measured a
-    # different SSG version, is showing a difference it cannot attribute.
-    versions_json=$(compact_json "$run_dir/versions.json" measured)
-    parity_ok=$(parity_verdict "$run_dir/parity.json")
-
     {
         echo '    {'
         echo "      \"id\": \"$run_id\","
         echo "      \"date\": \"$run_date\","
         echo "      \"methodology\": $methodology,"
-        echo "      \"parity_ok\": $parity_ok,"
-        echo "      \"versions\": $versions_json,"
+        run_metadata "$run_dir"
         echo '      "results": ['
         echo "$results" | sed 's/^/        /' | sed '$!s/$/,/'
         echo '      ]'

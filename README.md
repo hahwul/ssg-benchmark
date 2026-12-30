@@ -27,6 +27,28 @@ Three workload scenarios isolate different subsystems (see [METHODOLOGY.md](METH
 All SSGs build **byte-identical markdown bodies** generated from a fixed seed,
 so results are reproducible and directly comparable within a scenario.
 
+## Dashboard
+
+Run `make site` with Python 3 and Hwaro installed, then serve the generated
+dashboard with `python3 -m http.server 8080 --directory site`.
+
+The dashboard opens the latest Minimal run that passed output parity on the
+GitHub Actions reference profile (methodology v2, Linux x86_64, Docker limits
+of 2 CPUs and 5 GiB). If none exists it opens the latest available run for
+that workload. Choose another environment to inspect local results. Each
+history uses the same source, host OS and architecture, resource limits,
+methodology, workload and page count. Hosted runner hardware can still vary.
+
+The time chart shows the range of individual builds in the selected run.
+When multiple runs passed parity with the same recorded tool version, the
+second range spans their medians through the selected date. CLI labels
+refer to the measured command-line tool.
+
+The source is recorded in each run's `config.json`. For older runs,
+`results/run-sources.tsv` records the origin from repository history.
+The page scaling view shows its own run selector because some runs only
+measure one size.
+
 ## Target SSGs
 
 | SSG | Language | Description |

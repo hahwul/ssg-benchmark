@@ -1091,7 +1091,10 @@ run_benchmarks() {
 # =============================================================================
 
 write_run_metadata() {
-    local docker_version=""
+    local docker_version="" source="local"
+    if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
+        source="github-actions"
+    fi
     if command -v docker &>/dev/null; then
         docker_version=$(docker --version 2>/dev/null | sed 's/"/\\"/g')
     fi
@@ -1115,6 +1118,7 @@ write_run_metadata() {
   "build_network": "${BUILD_NETWORK}",
   "exec_order": "${EXEC_ORDER}",
   "verify_output": "${VERIFY_OUTPUT}",
+  "source": "${source}",
   "host": "$(uname -sm)",
   "host_cpus": "${HOST_CPUS}",
   "docker_version": "${docker_version}",
