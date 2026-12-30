@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="">
+  <meta name="theme-color" content="#121411">
+  <title>404 Not Found - SSG Benchmark</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%230b0c09'/%3E%3Ccircle cx='50' cy='50' r='26' fill='%23c1f55e'/%3E%3C/svg%3E">
+  <meta property="og:title" content="404 Not Found">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://hahwul.github.io/ssg-benchmark/404.html">
+  <meta property="og:description" content="Static Site Generator Build Performance Benchmark Dashboard">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="404 Not Found">
+  <meta name="twitter:description" content="Static Site Generator Build Performance Benchmark Dashboard">
+  <link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="0" height="0" style="position:absolute">
+    <symbol id="icon-stack-2" viewBox="0 0 24 24">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 4l-8 4l8 4l8 -4l-8 -4" />
+      <path d="M4 12l8 4l8 -4" />
+      <path d="M4 16l8 4l8 -4" />
+    </symbol>
+    <symbol id="icon-table" viewBox="0 0 24 24">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M3 5a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14" />
+      <path d="M3 10h18" />
+      <path d="M10 3v18" />
+    </symbol>
+    <symbol id="icon-arrow-up-right" viewBox="0 0 24 24">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M17 7l-10 10" />
+      <path d="M8 7l9 0l0 9" />
+    </symbol>
+    <symbol id="icon-brand-github" viewBox="0 0 24 24">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M9 19c-4.3 1.4 -4.3 -2.5 -6 -3m12 5v-3.5c0 -1 .1 -1.4 -.5 -2c2.8 -.3 5.5 -1.4 5.5 -6a4.6 4.6 0 0 0 -1.3 -3.2a4.2 4.2 0 0 0 -.1 -3.2s-1.1 -.3 -3.5 1.3a12.3 12.3 0 0 0 -6.2 0c-2.4 -1.6 -3.5 -1.3 -3.5 -1.3a4.2 4.2 0 0 0 -.1 3.2a4.6 4.6 0 0 0 -1.3 3.2c0 4.6 2.7 5.7 5.5 6c-.6 .6 -.6 1.2 -.5 2v3.5" />
+    </symbol>
+    <symbol id="icon-calendar-event" viewBox="0 0 24 24">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -12" />
+      <path d="M16 3l0 4" />
+      <path d="M8 3l0 4" />
+      <path d="M4 11l16 0" />
+      <path d="M8 15h2v2h-2l0 -2" />
+    </symbol>
+    <symbol id="icon-cpu" viewBox="0 0 24 24">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M5 6a1 1 0 0 1 1 -1h12a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-12a1 1 0 0 1 -1 -1l0 -12" />
+      <path d="M9 9h6v6h-6l0 -6" />
+      <path d="M3 10h2" />
+      <path d="M3 14h2" />
+      <path d="M10 3v2" />
+      <path d="M14 3v2" />
+      <path d="M21 10h-2" />
+      <path d="M21 14h-2" />
+      <path d="M14 21v-2" />
+      <path d="M10 21v-2" />
+    </symbol>
+    <symbol id="icon-chevron-down" viewBox="0 0 24 24">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M6 9l6 6l6 -6" />
+    </symbol>
+    <symbol id="icon-x" viewBox="0 0 24 24">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M18 6l-12 12" />
+      <path d="M6 6l12 12" />
+    </symbol>
+  </svg>
+  <div class="wrap">
+    <header>
+      <a class="brand" href="https://hahwul.github.io/ssg-benchmark/">
+        <svg class="icon" aria-hidden="true"><use href="#icon-stack-2"/></svg>
+        SSG Benchmark
+      </a>
+      <nav>
+        <button id="results" aria-label="Results" aria-haspopup="dialog" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#icon-table"/></svg>Results
+        </button>
+        <a href="https://github.com/hahwul/ssg-benchmark/blob/main/METHODOLOGY.md" aria-label="Methodology" target="_blank" rel="noopener">
+          Methodology<svg class="icon small" aria-hidden="true"><use href="#icon-arrow-up-right"/></svg>
+        </a>
+        <a href="https://github.com/hahwul/ssg-benchmark" aria-label="GitHub" target="_blank" rel="noopener">
+          <svg class="icon github" aria-hidden="true"><use href="#icon-brand-github"/></svg>
+        </a>
+      </nav>
+    </header>
+  <main class="site-main">
+    <div class="not-found">
+      <div class="code">404</div>
+      <p>The page you are looking for does not exist.</p>
+      <p><a href="https://hahwul.github.io/ssg-benchmark/">&larr; Return to dashboard</a></p>
+    </div>
+  </main>
+    <footer>
+      <span>Powered by <a href="https://github.com/hahwul/hwaro">Hwaro</a></span>
+      <a id="source" href="https://github.com/hahwul/ssg-benchmark">hahwul/ssg-benchmark</a>
+    </footer>
+  </div>
+</body>
+</html>
