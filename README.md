@@ -44,6 +44,21 @@ When multiple runs passed parity with the same recorded tool version, the
 second range spans their medians through the selected date. CLI labels
 refer to the measured command-line tool.
 
+**Throughput** divides the input page count by median build time in seconds.
+Higher values rank first. Generated tag pages, feeds and other output files
+do not increase the input count. In **All workloads**, the percentages below
+build times show `(workload median / Minimal median - 1) × 100` for the same
+generator, run and input size. A missing or zero baseline gives no comparison.
+
+**Feature checks** links to the recorded output reports for each generator
+and workload at the selected size. An asterisk marks a flagged measurement.
+The timings remain visible, but the generated sites may differ. For example,
+the pagination check expects at least two pagination pages even with only
+10 inputs. HTML count parity is a separate run-wide check. In `data.json`,
+`verification` maps each `<ssg>_<scenario>_<pages>` to the names of failed
+checks. An empty list means all checks passed. A missing key means the
+report was unavailable.
+
 The source is recorded in each run's `config.json`. For older runs,
 `results/run-sources.tsv` records the origin from repository history.
 The page scaling view shows its own run selector because some runs only

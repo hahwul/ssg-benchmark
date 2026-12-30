@@ -34,7 +34,11 @@ const reference = (r) =>
   r.memory === '5g' &&
   r.methodology === 2
 const parity = (r) =>
-  r.parity_ok == null ? 'Parity unverified' : r.parity_ok ? 'Output parity passed' : 'Parity failed'
+  r.parity_ok == null
+    ? 'HTML count parity unverified'
+    : r.parity_ok
+      ? 'HTML count parity passed'
+      : 'HTML count parity failed'
 const definitions = {
   minimal: 'Markdown to HTML without feeds, pagination or highlighting.',
   blog: 'Tags, pagination, feed and syntax highlighting.',
@@ -56,10 +60,36 @@ function ver(r, k) {
 }
 const ms = (x) => x.median_time_ms ?? x.avg_time_ms
 const memory = (x) => x.peak_memory_kb / 1024
-const value = (x) => (state.metric === 'time' ? ms(x) : memory(x))
-const unit = () => (state.metric === 'time' ? 'ms' : 'MiB')
-const metric = () => (state.metric === 'time' ? 'Median build time' : 'Peak memory')
-const num = (x) => (state.metric === 'time' ? fmt(ms(x)) : memory(x).toFixed(1))
+const throughput = (x) => (ms(x) > 0 ? (1000 * x.page_count) / ms(x) : null)
+const rate = (x) => {
+  const n = throughput(x)
+  return n == null ? 'N/A' : fmt(n < 100 ? +n.toFixed(1) : Math.round(n))
+}
+const metrics = {
+  time: { value: ms, format: (x) => fmt(ms(x)), unit: 'ms', label: 'Median build time', column: 'Median' },
+  throughput: {
+    value: throughput,
+    format: rate,
+    unit: 'pages/s',
+    label: 'Throughput',
+    column: 'Pages/s',
+    descending: true,
+  },
+  memory: {
+    value: memory,
+    format: (x) => memory(x).toFixed(1),
+    unit: 'MiB',
+    label: 'Peak memory',
+    column: 'Peak',
+  },
+}
+const value = (x) => metrics[state.metric].value(x)
+const unit = () => metrics[state.metric].unit
+const metric = () => metrics[state.metric].label
+const num = (x) => metrics[state.metric].format(x)
+const direction = () => (metrics[state.metric].descending ? '↓' : '↑')
+const rankValue = (x) =>
+  !x || value(x) == null ? Infinity : metrics[state.metric].descending ? -value(x) : value(x)
 const reading = (x) => `${num(x)} <small>${unit()}</small>`
 const matches = (x, sc = state.sc, pc = state.pc) => x.scenario === sc && x.page_count === pc
 const get = (r, k, sc, pc) => r.results.find((x) => x.ssg === k && matches(x, sc, pc))
@@ -70,11 +100,50 @@ const runLabel = (r) =>
     ? date(r) + ' · ' + esc(r.id.split('_')[1])
     : date(r)
 
+// Compare the same input size and tool within a single run.
+function overhead(r, x) {
+  if (x.scenario === 'minimal') return null
+  const base = get(r, x.ssg, 'minimal', x.page_count)
+  return base && ms(base) > 0 && ms(x) > 0 ? ((ms(x) - ms(base)) * 100) / ms(base) : null
+}
+function delta(r, x) {
+  const n = overhead(r, x)
+  if (n == null) return 'N/A'
+  const rounded = +n.toFixed(1)
+  return (rounded > 0 ? '+' : '') + rounded.toFixed(1) + '%'
+}
+
+const checkKey = (x) => [x.ssg, x.scenario, x.page_count].join('_')
+const failures = (r, x) => r.verification?.[checkKey(x)]
+function checkLabel(r, x) {
+  const failed = failures(r, x)
+  if (!failed) return 'Unrecorded'
+  return failed.length ? failed.map((name) => esc(name.replaceAll('_', ' '))).join(', ') : 'Passed'
+}
+function flag(r, x) {
+  return failures(r, x)?.length
+    ? `<sup class="warn" title="Flagged checks · ${checkLabel(r, x)}">*</sup>`
+    : ''
+}
+function report(r, x) {
+  const failed = failures(r, x)
+  if (!failed) return '<span class="na">Unrecorded</span>'
+  const href =
+    repo +
+    '/blob/main/results/' +
+    encodeURIComponent(r.id) +
+    '/verify_' +
+    encodeURIComponent(checkKey(x)) +
+    '.json'
+  return `<a class="report ${failed.length ? 'warn' : ''}" href="${href}" target="_blank" rel="noopener">${checkLabel(r, x)} ${icon('arrow-up-right')}</a>`
+}
+
 // Linear positions represent run order, not elapsed calendar time.
 function hint(r, x) {
   return `${cap(x.ssg)} ${version(r, x.ssg)} · ${date(r)}
 ${cap(x.scenario)} · ${fmt(x.page_count)} pages
-${fmt(ms(x))} ms · ${memory(x).toFixed(1)} MiB
+${fmt(ms(x))} ms · ${rate(x)} pages/s · ${memory(x).toFixed(1)} MiB${overhead(r, x) == null ? '' : '\nBuild time vs Minimal ' + delta(r, x)}
+${failures(r, x)?.length ? 'Flagged' : 'Feature checks'} · ${checkLabel(r, x)}
 ${env(r)} · ${parity(r)}`
 }
 const tipAttr = (text) => `data-tip="${text}" aria-label="${text}"`
@@ -134,6 +203,7 @@ function controls() {
     )}</div>
     ${tabs('metric', [
       ['time', 'Build time'],
+      ['throughput', 'Throughput'],
       ['memory', 'Memory'],
     ])}</div>`
 }
@@ -208,13 +278,13 @@ function signalBoard() {
       (
         x,
       ) => `<button class="line" data-key="tool" data-val="${esc(x.ssg)}" aria-pressed="${state.tool === x.ssg}">
-    <span class="pos">${String(1 + rows.filter((item) => value(item) < value(x)).length).padStart(2, '0')}</span><span class="name">${cap(x.ssg)} ${ver(run, x.ssg)}</span>
-    ${trend(x.ssg)}<strong>${reading(x)}</strong></button>`,
+    <span class="pos">${String(1 + rows.filter((item) => rankValue(item) < rankValue(x)).length).padStart(2, '0')}</span><span class="name">${cap(x.ssg)}${flag(run, x)} ${ver(run, x.ssg)}</span>
+    ${trend(x.ssg)}<strong>${state.metric === 'throughput' ? num(x) : reading(x)}</strong></button>`,
     )
     .join('')
   return `<aside id="leaderboard-list">
     <div class="row"><h2>All generators</h2><span class="note">${rows.length} measured</span></div>
-    <div class="line caption"><span>#</span><span>Generator</span><span>History</span><span>${state.metric === 'time' ? 'Median' : 'Peak'} ↑</span></div>
+    <div class="line caption"><span>#</span><span>Generator</span><span>History</span><span>${metrics[state.metric].column} ${direction()}</span></div>
     ${list}</aside>`
 }
 
@@ -275,7 +345,7 @@ function comparison(r, columns, bySize = false) {
   const cell = (k, col) => (bySize ? get(r, k, state.sc, col) : get(r, k, col))
   const keys = unique(r.results.map((x) => x.ssg)).filter((k) => columns.some((col) => cell(k, col)))
   const sortBy = bySize ? columns.at(-1) : state.sc
-  const sortedValue = (k) => (cell(k, sortBy) ? value(cell(k, sortBy)) : Infinity)
+  const sortedValue = (k) => rankValue(cell(k, sortBy))
   keys.sort((a, b) => sortedValue(a) - sortedValue(b))
   const maxima = columns.map((col) =>
     Math.max(
@@ -290,7 +360,7 @@ function comparison(r, columns, bySize = false) {
     .map((col) =>
       bySize
         ? `<span class="count">${fmt(col)} pages</span>`
-        : `<button data-key="sc" data-val="${esc(col)}" aria-pressed="${col === state.sc}">${cap(col)} ${col === state.sc ? '↑' : ''}</button>`,
+        : `<button data-key="sc" data-val="${esc(col)}" aria-pressed="${col === state.sc}">${cap(col)} ${col === state.sc ? direction() : ''}</button>`,
     )
     .join('')
   const body = keys
@@ -300,16 +370,45 @@ function comparison(r, columns, bySize = false) {
     ${columns
       .map((col, j) => {
         const x = cell(k, col)
-        if (!x) return '<span class="na" aria-label="Not measured">N/A</span>'
+        if (!x || value(x) == null) return '<span class="na" aria-label="Not measured">N/A</span>'
         const max = bySize ? Math.max(...maxima) : maxima[j]
+        const cost = !bySize && state.metric === 'time' && overhead(r, x) != null
         return `<button ${details(k, x.scenario, x.page_count, r.id)} ${tipAttr(hint(r, x))}>
-        <span><i style="width:${(100 * value(x)) / max}%"></i></span>${num(x)}</button>`
+        <span><i style="width:${(100 * value(x)) / max}%"></i></span>
+        <b>${flag(r, x)}${num(x)}${cost ? '<small>' + delta(r, x) + '</small>' : ''}</b></button>`
       })
       .join('')}</div>`,
     )
     .join('')
   return `<div style="--cols:${columns.length}">
     <div class="workrow caption"><span>Generator</span>${titles}</div>${body}</div>`
+}
+
+function featureChecks(columns) {
+  const cells = run.results.filter((x) => x.page_count === state.pc)
+  const recorded = cells.filter((x) => failures(run, x))
+  if (!recorded.length) return '<p class="note">Feature checks were not recorded for this run.</p>'
+  const flagged = recorded.filter((x) => failures(run, x).length)
+  const missing = cells.length - recorded.length
+  const keys = unique(cells.map((x) => x.ssg)).sort((a, b) => rankValue(get(run, a)) - rankValue(get(run, b)))
+  return `<details class="checks" ${state.checksOpen ? 'open' : ''}>
+    <summary>Feature checks <span class="note">${recorded.length - flagged.length}/${recorded.length} passed${flagged.length ? ' · <span class="warn">* ' + flagged.length + ' flagged</span>' : ''}${missing ? ' · ' + missing + ' unrecorded' : ''}</span></summary>
+    <p class="note">Each link opens the output report for ${fmt(state.pc)} input pages. Flagged cells list the checks that did not pass.${state.pc === 10 && flagged.some((x) => failures(run, x).includes('pagination')) ? ' Even at 10 inputs, the pagination check expects at least two pagination pages.' : ''}</p>
+    <div style="--cols:${columns.length}">
+      <div class="workrow caption"><span>Generator</span>${columns.map((sc) => `<span>${cap(sc)}</span>`).join('')}</div>
+      ${keys
+        .map(
+          (k) => `<div class="workrow"><span class="name">${cap(k)} ${ver(run, k)}</span>
+        ${columns
+          .map((sc) => {
+            const x = get(run, k, sc)
+            return x ? report(run, x) : '<span class="na">N/A</span>'
+          })
+          .join('')}</div>`,
+        )
+        .join('')}
+    </div>
+  </details>`
 }
 
 function comparisons() {
@@ -326,7 +425,8 @@ function comparisons() {
   return `<section class="workloads" id="triptychPanel">
     <div class="row"><h2>All workloads</h2><span class="note">${metric()} · ${unit()}</span></div>
     <div id="scenarioTriptych">${comparison(run, columns)}</div>
-    <p class="note"><span>Bars scale independently by column. </span>N/A means the workload was not measured.</p></section>
+    <p class="note">${state.metric === 'time' && columns.includes('minimal') && columns.length > 1 ? 'Percentages show the change in build time from Minimal for the same generator. ' : ''}Bars scale independently by column.</p>
+    ${featureChecks(columns)}</section>
     ${
       scale
         ? `<details class="scaling" ${state.expanded ? 'open' : ''}><summary>Page scaling</summary>
@@ -346,9 +446,10 @@ function comparisons() {
 
 function render() {
   tip.hidden = true
-  rows = run.results.filter((x) => matches(x)).sort((a, b) => value(a) - value(b))
+  rows = run.results.filter((x) => matches(x)).sort((a, b) => rankValue(a) - rankValue(b))
   timeline = runs.slice(0, runs.indexOf(run) + 1).filter((r) => sameSeries(r, run))
   if (!get(run, state.tool)) state.tool = rows[0].ssg
+  const flagged = rows.filter((x) => failures(run, x)?.length).length
   const iterations = unique(rows.map((x) => x.iterations)).filter(Boolean)
   const count = iterations.length === 1 ? `<span>${fmt(iterations[0])} cold builds</span>` : ''
   main.innerHTML =
@@ -356,8 +457,9 @@ function render() {
     `
     <div class="console">${signalBoard()}${trace()}</div>
     <div class="meta"><span>${env(run)}</span>${count}
-      <span class="${run.parity_ok === false ? 'warn' : ''}">${parity(run)}</span></div>
-    <p id="scenarioNote" class="note">${esc(definitions[state.sc] || '')}</p>
+      <span class="${run.parity_ok === false ? 'warn' : ''}">${parity(run)}</span>
+      ${flagged ? `<span class="warn">* Feature checks flagged for ${flagged} of ${rows.length} generators</span>` : ''}</div>
+    <p id="scenarioNote" class="note">${esc(definitions[state.sc] || '')}${state.metric === 'throughput' ? ' Throughput uses input pages divided by median build time in seconds. Higher is faster.' : ''}</p>
     ${comparisons()}`
   const source = document.querySelector('#source')
   source.href = repo + '/tree/main/results/' + encodeURIComponent(run.id)
@@ -368,6 +470,7 @@ function update(el) {
   const key = el.dataset.key
   const val = el.dataset.val ?? el.value
   const inComparison = el.closest('#scenarioTriptych')
+  state.checksOpen = !!document.querySelector('.checks[open]')
   state.expanded = !!document.querySelector('.scaling[open]')
   if (key === 'id') run = runs.find((r) => r.id === val)
   else if (key !== 'host') state[key] = key === 'pc' ? Number(val) : val
@@ -415,16 +518,20 @@ function showResults(selection) {
     ['Host', (r) => hostLabel(r), (r) => hostLabel(r)],
     ['Pages', (r, x) => x.page_count],
     ['Median (ms)', (r, x) => ms(x)],
+    ['Pages/s', (r, x) => throughput(x), (r, x) => rate(x)],
+    ...(sc === 'minimal' ? [] : [['Time vs Minimal', overhead, delta]]),
     ['Min (ms)', (r, x) => x.min_time_ms],
     ['Max (ms)', (r, x) => x.max_time_ms],
     ['Peak (MiB)', (r, x) => memory(x), (r, x) => memory(x).toFixed(1)],
     ['HTML', (r, x) => x.output_files],
+    ['Feature checks', checkLabel, report],
     ['Parity', (r) => parity(r), (r) => parity(r)],
   ]
   const table = dialog.querySelector('table')
   const all = dialog.querySelector('input')
-  let sort = history ? 0 : state.metric === 'time' ? 5 : 8
-  let asc = !history
+  const sortLabel = { time: 'Median (ms)', throughput: 'Pages/s', memory: 'Peak (MiB)' }
+  let sort = history ? 0 : columns.findIndex(([label]) => label === sortLabel[state.metric])
+  let asc = !history && !metrics[state.metric].descending
   function draw() {
     const records = (all?.checked ? runs : rs).flatMap((r) =>
       r.results
@@ -437,6 +544,7 @@ function showResults(selection) {
     records.sort((a, b) => {
       const av = key(...a),
         bv = key(...b)
+      if (av == null || bv == null) return Number(av == null) - Number(bv == null)
       return (
         (asc ? 1 : -1) * (typeof av === 'string' ? av.localeCompare(bv, 'en', { numeric: true }) : av - bv)
       )
