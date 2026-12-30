@@ -77,10 +77,19 @@ def read(name):
 
 config = read("config.json")
 measured = read("versions.json").get("measured") or {}
+folder = Path(sys.argv[1])
+# An empty list means all checks passed. Missing reports stay unrecorded.
+verification = {}
+for path in folder.glob("verify_*.json"):
+    report = read(path.name)
+    if not isinstance(report, dict) or not report.get("checks"):
+        continue
+    failed = report.get("failed")
+    if isinstance(failed, list) and report.get("ok") is (not failed):
+        verification[path.stem[len("verify_"):]] = failed
 source = config.get("source")
 if not source:
     # Use the checked-in provenance list even in shallow Actions checkouts.
-    folder = Path(sys.argv[1])
     archive = folder.parent / "run-sources.tsv"
     if archive.exists():
         sources = dict(line.split("\t") for line in archive.read_text().splitlines()
@@ -92,6 +101,7 @@ metadata = {
     "host": config.get("host"),
     "cpus": config.get("docker_cpus_effective") or config.get("docker_cpus"),
     "parity_ok": read("parity.json").get("ok"),
+    "verification": verification,
     "versions": {k: v.get("version", "unknown") for k, v in measured.items()},
 }
 for key, value in metadata.items():

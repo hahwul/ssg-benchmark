@@ -860,10 +860,10 @@ h1 {
   .name {
     font-size: 14px;
   }
-  .meta span:last-child {
+  .meta span:nth-child(n + 3) {
     width: 100%;
   }
-  .meta span:last-child:before {
+  .meta span:nth-child(n + 3):before {
     content: none;
   }
 }
@@ -1113,5 +1113,84 @@ dialog .scroll + p {
   }
   #runControls .select .icon:first-child {
     width: 14px;
+  }
+}
+
+.workrow b {
+  font-weight: 400;
+}
+.workrow b small {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.line sup {
+  margin-left: 3px;
+}
+.workrow sup {
+  vertical-align: top;
+  margin-right: 3px;
+  font-size: 11px;
+}
+.checks {
+  margin-top: 16px;
+}
+.checks summary {
+  font-size: 16px;
+  letter-spacing: -0.02em;
+}
+.checks summary .note {
+  margin-left: 10px;
+  letter-spacing: normal;
+}
+.checks p {
+  margin: 0 0 14px;
+}
+.checks .workrow {
+  text-align: right;
+  padding-block: 10px;
+}
+.checks .name,
+.checks .caption span:first-child {
+  text-align: left;
+}
+.report {
+  font: 12px/1.5 var(--mono);
+  gap: 3px;
+}
+.checks .report {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  justify-self: end;
+}
+.report:hover {
+  text-decoration: underline;
+}
+@media (max-width: 590px) {
+  .filters > * {
+    width: 100%;
+  }
+  .checks .report,
+  .checks .na,
+  .workrow b small,
+  .checks summary .note {
+    font-size: 10px;
+  }
+  .checks .report .icon {
+    display: none;
+  }
+  .checks .report {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .workloads .row {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 380px) {
+  .checks summary .note {
+    display: block;
+    margin: 4px 0 0 16px;
   }
 }
